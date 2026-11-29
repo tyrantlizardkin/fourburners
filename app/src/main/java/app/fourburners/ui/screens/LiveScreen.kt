@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -19,10 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.fourburners.engine.SessionEngine
 import app.fourburners.engine.Simulator
 import app.fourburners.model.Status
+import app.fourburners.ui.CookingTimes
 import app.fourburners.ui.theme.Aqua
 import app.fourburners.ui.theme.Background
 import app.fourburners.ui.theme.Foreground
@@ -40,6 +39,7 @@ import app.fourburners.ui.theme.RecipeColors
 @Composable
 fun LiveScreen(
     session: app.fourburners.model.Session,
+    nowMs: Long,
     onDone: (String) -> Unit,
     onStartEarly: () -> Unit,
     onExtend: (String, Int) -> Unit,
@@ -47,21 +47,17 @@ fun LiveScreen(
     onUndo: () -> Unit,
     onViewSchedule: () -> Unit,
 ) {
-    var _nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
-    androidx.compose.animation.core.animateFloatAsState(
-        targetValue = if (_nowMs > 0) 1f else 0f, animationSpec = androidx.compose.animation.core.tween(1000), label = ""
-    )
-    val view = SessionEngine.view(session, _nowMs)
-    val projected = SessionEngine.project(session, _nowMs)
+    val view = SessionEngine.view(session, nowMs)
+    val projected = SessionEngine.project(session, nowMs)
 
-    Column(modifier = Modifier.fillMaxSize().background(Background)) {
-        renderNowBlock(session, view, projected, _nowMs, onDone, onExtend)
-        renderFreeState(session, view, projected, _nowMs, onStartEarly)
+    Column(modifier = Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState())) {
+        renderNowBlock(session, view, projected, nowMs, onDone, onExtend)
+        renderFreeState(session, view, projected, nowMs, onStartEarly)
         renderInterruptBar(session, view, onDone)
-        renderTimers(session, view, _nowMs)
-        renderThenSection(projected, session, _nowMs)
+        renderTimers(session, view, nowMs)
+        renderThenSection(projected, session, nowMs)
         renderBottomButtons(onViewSchedule)
-        renderUndoBar(session, _nowMs, onUndo)
+        renderUndoBar(session, nowMs, onUndo)
     }
 }
 
@@ -78,7 +74,7 @@ private fun renderNowBlock(session: app.fourburners.model.Session, view: app.fou
             val shortName = step.recipe?.let { sid -> session.plan.recipes.find { it.id == sid }?.short ?: "" } ?: ""
             Text(shortName, style = MaterialTheme.typography.labelSmall.copy(color = Background, fontWeight = FontWeight.SemiBold))
             val elapsed = SessionEngine.elapsedSec(session, nowMs)
-            val serveIn = projected.lastOrNull()?.let { ps -> (ps.endMs - nowMs) / 1000L } ?: 0L
+            val serveIn = projected.maxOfOrNull { (it.endMs - nowMs) / 1000L } ?: 0L
             Text("${formatTime(elapsed)} · serve in ${if (serveIn > 0) formatTime(serveIn.toInt()) else "done"}", style = MaterialTheme.typography.labelSmall.copy(color = Background))
         }
         Spacer(Modifier.height(8.dp))
@@ -93,19 +89,13 @@ private fun renderNowBlock(session: app.fourburners.model.Session, view: app.fou
             Text(toolNames, style = MaterialTheme.typography.bodySmall.copy(color = Background.copy(alpha = 0.7f)))
         }
         Spacer(Modifier.height(12.dp))
-        val secLeft = if (step.kind.name == "passive") {
-            ((Simulator.endMs(session, step) - nowMs) / 1000L).coerceAtLeast(0L).toInt()
-        } else {
-            val elapsed = SessionEngine.elapsedSec(session, nowMs)
-            elapsed - step.plannedStartSec - step.durationSec
+        val secLeft = CookingTimes.remainingSec(session, step.id, nowMs)
+        val remainingText = when {
+            secLeft > 0 -> "${formatTime(secLeft)} left"
+            secLeft < 0 -> "${formatTime(-secLeft)} over time"
+            else -> "Time is up"
         }
-        if (secLeft > 0 && secLeft < 60) {
-            Text("$secLeft s left", style = MaterialTheme.typography.displayLarge.copy(color = Background, fontWeight = FontWeight.Bold))
-        } else if (secLeft <= 0) {
-            Text("Done!", style = MaterialTheme.typography.headlineMedium.copy(color = Background, fontWeight = FontWeight.Bold))
-        } else {
-            Text("${secLeft / 60} min left", style = MaterialTheme.typography.displayLarge.copy(color = Background, fontWeight = FontWeight.Bold))
-        }
+        Text(remainingText, style = MaterialTheme.typography.displaySmall.copy(color = Background, fontWeight = FontWeight.Bold))
         Spacer(Modifier.height(12.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedButton(onClick = { onExtend(step.id, 60) }, modifier = Modifier.width(96.dp).height(76.dp)) { Text("+1 min") }
@@ -179,7 +169,8 @@ private fun renderTimers(session: app.fourburners.model.Session, view: app.fourb
 
 @Composable
 private fun renderThenSection(projected: List<app.fourburners.engine.ProjectedStep>, session: app.fourburners.model.Session, nowMs: Long) {
-    val pendingSteps = projected.filter { ps -> session.steps[ps.stepId]?.status != Status.DONE }.take(2)
+    val pendingSteps = projected.filter { ps -> session.steps[ps.stepId]?.status == Status.PENDING }
+        .sortedBy { it.startMs }.take(2)
     if (pendingSteps.isEmpty()) return
     Column(modifier = Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {
         Text("THEN", style = MaterialTheme.typography.labelMedium.copy(color = Muted, fontWeight = FontWeight.SemiBold))

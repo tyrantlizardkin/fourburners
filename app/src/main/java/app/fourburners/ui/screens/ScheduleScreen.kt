@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -35,10 +37,11 @@ import app.fourburners.ui.theme.RecipeColors
 @Composable
 fun ScheduleScreen(
     session: app.fourburners.model.Session,
+    nowMs: Long,
     onBack: () -> Unit,
 ) {
-    val projected = SessionEngine.project(session, System.currentTimeMillis())
-    Column(modifier = Modifier.fillMaxSize().background(Background).padding(16.dp)) {
+    val projected = SessionEngine.project(session, nowMs).sortedBy { it.startMs }
+    Column(modifier = Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Button(onClick = onBack) { Text("\u2039 Live") }
         }
@@ -72,7 +75,7 @@ fun ScheduleScreen(
             ) {
                 // Time column
                 val timeText = when {
-                    isDone -> state?.let { formatOffset(((it.startedAtMs ?: 0) - session.startedAtMs).toInt() / 1000) } ?: ""
+                    isDone -> formatOffset((((state.startedAtMs ?: session.startedAtMs) - session.startedAtMs) / 1000L).toInt())
                     isNow -> "now"
                     else -> formatOffset(((ps.startMs - session.startedAtMs) / 1000L).toInt().coerceAtLeast(0))
                 }
@@ -103,7 +106,7 @@ fun ScheduleScreen(
                 val tagText = when {
                     isDone -> "done"
                     isNow -> "running"
-                    step.kind.name == "passive" -> "timer ${formatTime(step.durationSec)}"
+                    step.kind == app.fourburners.model.Kind.PASSIVE -> "timer ${formatTime(step.durationSec)}"
                     else -> formatTime(step.durationSec)
                 }
                 Text(tagText, style = MaterialTheme.typography.bodySmall.copy(color = Muted))

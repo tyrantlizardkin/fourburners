@@ -17,10 +17,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.fourburners.engine.SessionEngine
-import app.fourburners.model.Kind
+import app.fourburners.ui.CookingTimes
 import app.fourburners.ui.theme.Aqua
 import app.fourburners.ui.theme.Amber
 import app.fourburners.ui.theme.Background
@@ -32,11 +32,10 @@ fun DoneScreen(
     session: app.fourburners.model.Session,
     onClose: () -> Unit,
 ) {
-    val nowMs = System.currentTimeMillis()
-    val elapsedSec = SessionEngine.elapsedSec(session, nowMs)
-    val totalPlannedSec = session.plan.steps.sumOf { it.durationSec }
-    val activeSec = session.plan.steps.filter { it.kind == Kind.ACTIVE }.sumOf { it.durationSec }
-    val diffSec = elapsedSec - totalPlannedSec
+    val summary = CookingTimes.summary(session)
+    val elapsedSec = summary.elapsedSec
+    val totalPlannedSec = summary.plannedSec
+    val diffSec = summary.diffSec
 
     Column(
         modifier = Modifier.fillMaxSize().background(Background).padding(24.dp),
@@ -64,8 +63,8 @@ fun DoneScreen(
         Spacer(Modifier.height(24.dp))
 
         // One line info
-        val startTime = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(session.startedAtMs))
-        Text("$startTime \u00B7 $activeSec min hands-on ${elapsedSec - activeSec} min free", style = MaterialTheme.typography.bodyMedium.copy(color = Muted))
+        val startTime = java.text.SimpleDateFormat("h:mm a", LocalConfiguration.current.locales[0]).format(java.util.Date(session.startedAtMs))
+        Text("$startTime · ${formatTime(summary.activeSec)} hands-on · ${formatTime(summary.freeSec)} free", style = MaterialTheme.typography.bodyMedium.copy(color = Muted))
 
         Spacer(Modifier.height(32.dp))
 

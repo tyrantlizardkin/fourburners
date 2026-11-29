@@ -1,50 +1,44 @@
 package app.fourburners.data
 
 import android.content.Context
+import android.util.AtomicFile
 import app.fourburners.model.Session
+import app.fourburners.model.Status
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-private const val SESSION_FILE = "session.json"
+private val SessionJson = Json { ignoreUnknownKeys = false; isLenient = true }
 
-// Strict JSON: no unknown keys allowed (matches parser settings).
-val SessionJson = Json { ignoreUnknownKeys = false; isLenient = true }
+class SessionStore(context: Context) : SessionRepository {
+    private val file = AtomicFile(context.applicationContext.getFileStreamPath("session.json"))
 
-class SessionStore(private val context: Context) {
-
-    private var cachedFile: java.io.File? = null
-
-    private fun getFile(): java.io.File {
-        if (cachedFile != null) return cachedFile!!
-        return context.getFileStreamPath(SESSION_FILE).also { cachedFile = it }
-    }
-
-    /** Persist a session. Throws on failure so callers can detect issues. */
-    fun save(session: Session) {
-        val json = SessionJson.encodeToString(session)
-        context.openFileOutput(SESSION_FILE, Context.MODE_PRIVATE).use { out ->
-            out.write(json.toByteArray(Charsets.UTF_8))
+    override fun save(session: Session) {
+        val bytes = SessionJson.encodeToString(session).toByteArray(Charsets.UTF_8)
+        val out = file.startWrite()
+        try {
+            out.write(bytes)
+            file.finishWrite(out)
+        } catch (error: Exception) {
+            file.failWrite(out)
+            throw error
         }
     }
 
-    /** Load the last saved session, or null if none exists. */
-    fun load(): Session? = try {
-        val text = context.openFileInput(SESSION_FILE).bufferedReader().use { it.readText() }
-        SessionJson.decodeFromString(text)
+    override fun load(): Session? = try {
+        val text = file.openRead().bufferedReader().use { it.readText() }
+        SessionJson.decodeFromString<Session>(text).also { session ->
+            // A valid JSON object can still have missing states after an incompatible save.
+            require(session.plan.steps.isNotEmpty())
+            require(session.steps.keys == session.plan.steps.map { it.id }.toSet())
+            require(session.steps.values.all {
+                (it.status == Status.PENDING || it.startedAtMs != null) &&
+                    (it.status != Status.DONE || it.endedAtMs != null)
+            })
+        }
     } catch (_: Exception) {
+        file.delete()
         null
     }
 
-    /** Remove the saved session. */
-    fun clear() {
-        getFile().delete()
-    }
-
-    /** Whether a session is persisted. */
-    fun hasSession(): Boolean = try {
-        val f = getFile()
-        f.exists() && f.length() > 0
-    } catch (_: Exception) {
-        false
-    }
+    override fun clear() = file.delete()
 }

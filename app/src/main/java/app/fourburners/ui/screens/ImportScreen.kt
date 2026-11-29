@@ -23,10 +23,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.fourburners.model.Step
+import app.fourburners.model.Kind
+import app.fourburners.ui.CookingTimes
 import app.fourburners.parse.PlanError
 import app.fourburners.ui.theme.Aqua
 import app.fourburners.ui.theme.Background
@@ -58,8 +61,8 @@ fun ImportScreen(
 
 @Composable
 private fun ImportPlan(plan: app.fourburners.model.Plan, onStart: () -> Unit, onCancel: () -> Unit) {
-    val totalSec = plan.steps.sumOf { it.durationSec }
-    val activeSec = plan.steps.filter { it.kind.name == "active" }.sumOf { it.durationSec }
+    val totalSec = CookingTimes.plannedSec(plan)
+    val activeSec = plan.steps.filter { it.kind == Kind.ACTIVE }.sumOf { it.durationSec }
 
     Text("New cook plan", style = MaterialTheme.typography.labelLarge.copy(color = Muted))
     Text(plan.title ?: "Untitled plan", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold, color = Foreground))
@@ -70,7 +73,7 @@ private fun ImportPlan(plan: app.fourburners.model.Plan, onStart: () -> Unit, on
         StatTile("Steps", plan.steps.size.toString())
     }
 
-    val readyAt = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(
+    val readyAt = java.text.SimpleDateFormat("h:mm a", LocalConfiguration.current.locales[0]).format(
         java.util.Date(System.currentTimeMillis() + totalSec * 1000L)
     )
     Text("Start now, ready at $readyAt", style = MaterialTheme.typography.bodyMedium.copy(color = Aqua))
@@ -89,7 +92,7 @@ private fun ImportPlan(plan: app.fourburners.model.Plan, onStart: () -> Unit, on
     }
 
     Surface(modifier = Modifier.fillMaxWidth(), color = Background, shape = RoundedCornerShape(8.dp)) {
-        plan.steps.forEach { step -> StepRow(step) }
+        Column { plan.steps.sortedBy { it.plannedStartSec }.forEach { step -> StepRow(step) } }
     }
 
     Spacer(Modifier.height(24.dp))
@@ -136,7 +139,7 @@ private fun StepRow(step: Step) {
         Spacer(Modifier.width(8.dp))
         Text(step.title, style = MaterialTheme.typography.bodyMedium.copy(color = Foreground))
         Spacer(Modifier.weight(1f))
-        val tagText = if (step.kind.name == "active") " ${formatTime(step.durationSec)}" else " timer ${formatTime(step.durationSec)}"
+        val tagText = if (step.kind == Kind.ACTIVE) " ${formatTime(step.durationSec)}" else " timer ${formatTime(step.durationSec)}"
         Text(tagText, style = MaterialTheme.typography.bodySmall.copy(color = Muted))
     }
 }
