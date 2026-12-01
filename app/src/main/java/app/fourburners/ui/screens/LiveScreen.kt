@@ -1,204 +1,215 @@
 package app.fourburners.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.fourburners.engine.SessionEngine
-import app.fourburners.engine.Simulator
-import app.fourburners.model.Status
+import androidx.compose.ui.unit.sp
+import app.fourburners.engine.*
+import app.fourburners.format.Times
+import app.fourburners.model.*
 import app.fourburners.ui.CookingTimes
-import app.fourburners.ui.theme.Aqua
-import app.fourburners.ui.theme.Background
-import app.fourburners.ui.theme.Foreground
-import app.fourburners.ui.theme.Muted
-import app.fourburners.ui.theme.RecipeColors
+import app.fourburners.ui.theme.*
 
 @Composable
 fun LiveScreen(
-    session: app.fourburners.model.Session,
-    nowMs: Long,
-    onDone: (String) -> Unit,
-    onStartEarly: () -> Unit,
-    onExtend: (String, Int) -> Unit,
-    onAcknowledge: (String) -> Unit,
-    onUndo: () -> Unit,
-    onViewSchedule: () -> Unit,
+    session: Session, nowMs: Long, onDone: (String) -> Unit, onStartEarly: () -> Unit,
+    onExtend: (String, Int) -> Unit, onAcknowledge: (String) -> Unit,
+    onUndo: () -> Unit, onViewSchedule: () -> Unit,
+    showClockTimes: Boolean = false, onToggleClockTimes: () -> Unit = {},
+    onAdjust: () -> Unit = {}, permissionWarning: String? = null, onAllow: () -> Unit = {},
+    clock: State<Long>? = null,
 ) {
-    val view = SessionEngine.view(session, nowMs)
-    val projected = SessionEngine.project(session, nowMs)
-
-    Column(modifier = Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState())) {
-        renderNowBlock(session, view, projected, nowMs, onDone, onExtend)
-        renderFreeState(session, view, projected, nowMs, onStartEarly)
-        renderInterruptBar(session, view, onDone)
-        renderTimers(session, view, nowMs)
-        renderThenSection(projected, session, nowMs)
-        renderBottomButtons(onViewSchedule)
-        renderUndoBar(session, nowMs, onUndo)
+    val currentClock = clock ?: rememberUpdatedState(nowMs)
+    val view by remember(session, currentClock) { derivedStateOf { SessionEngine.view(session, currentClock.value) } }
+    val ringSteps by remember(session, currentClock) { derivedStateOf {
+        (Alerts.ringing(session, currentClock.value) + Alerts.holdWarnings(session, currentClock.value)).distinctBy { it.stepId }
+    } }
+    val ringFollowUps = ringSteps.mapNotNull { it.followUpId }.toSet()
+    Column(Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState())) {
+        permissionWarning?.let {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(it, Modifier.weight(1f), color = Amber, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = onAllow, modifier = Modifier.heightIn(min = 56.dp)) { Text("Allow") }
+            }
+        }
+        RingRows(session, ringSteps, currentClock, onDone, onAcknowledge)
+        view.interruptIds.filterNot { it in ringFollowUps }.forEach { id ->
+            val step = session.plan.steps.first { it.id == id }
+            InterruptRow(step.title, recipeColor(session, step.recipe), onDone = { onDone(id) })
+        }
+        view.nowStepId?.let { id -> NowBlock(session, id, currentClock, showClockTimes, onToggleClockTimes, onDone, onExtend) }
+        FreeState(session, view, currentClock, showClockTimes, onStartEarly)
+        TimersAndThen(session, view, currentClock, showClockTimes)
+        UndoBar(session, currentClock, onUndo)
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onAdjust, modifier = Modifier.weight(1f).height(56.dp)) { Text("Adjust") }
+            OutlinedButton(onClick = onViewSchedule, modifier = Modifier.weight(1f).height(56.dp)) { Text("Full schedule") }
+        }
     }
 }
 
-@Composable
-private fun renderNowBlock(session: app.fourburners.model.Session, view: app.fourburners.engine.LiveState, projected: List<app.fourburners.engine.ProjectedStep>, nowMs: Long, onDone: (String) -> Unit, onExtend: (String, Int) -> Unit) {
-    if (view.nowStepId == null) return
-    val step = session.plan.steps.first { it.id == view.nowStepId }
-    val recipeColor = step.recipe?.let { rId ->
-        session.plan.recipes.indexOfFirst { it.id == rId }.takeIf { it >= 0 }?.let { RecipeColors[it % 4] }
-    } ?: Foreground
-
-    Column(modifier = Modifier.fillMaxWidth().background(recipeColor).padding(20.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val shortName = step.recipe?.let { sid -> session.plan.recipes.find { it.id == sid }?.short ?: "" } ?: ""
-            Text(shortName, style = MaterialTheme.typography.labelSmall.copy(color = Background, fontWeight = FontWeight.SemiBold))
-            val elapsed = SessionEngine.elapsedSec(session, nowMs)
-            val serveIn = projected.maxOfOrNull { (it.endMs - nowMs) / 1000L } ?: 0L
-            Text("${formatTime(elapsed)} · serve in ${if (serveIn > 0) formatTime(serveIn.toInt()) else "done"}", style = MaterialTheme.typography.labelSmall.copy(color = Background))
+@Composable private fun AutoTitle(title: String) {
+    var size by remember(title) { mutableIntStateOf(50) }
+    Text(title, color = Background, fontSize = size.sp, fontWeight = FontWeight.Bold,
+        style = MaterialTheme.typography.displayLarge, softWrap = true,
+        onTextLayout = { if ((it.lineCount > 3 || it.hasVisualOverflow) && size > 30) size -= 2 })
+}
+@Composable private fun Remaining(session: Session, id: String, clock: State<Long>) {
+    val seconds = CookingTimes.remainingSec(session, id, clock.value)
+    val (number, unit) = Times.remaining(seconds)
+    Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.Bottom) {
+        Text(number, fontSize = 72.sp, color = if (seconds < 0) Amber else Background,
+            modifier = if (seconds < 0) Modifier.background(Background, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp) else Modifier)
+        Text(unit, fontSize = 20.sp, color = Background, modifier = Modifier.padding(start = 8.dp, bottom = 12.dp))
+    }
+}
+@Composable private fun TimerCountdown(endMs: Long, clock: State<Long>) {
+    val nowMs = clock.value
+    Text(Times.countdown(((endMs - nowMs) / 1000L).toInt()), fontSize = 38.sp, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.displaySmall)
+}
+@Composable private fun InterruptRow(title: String, color: Color, pulse: Boolean = false, hold: String? = null,
+    onSilence: (() -> Unit)? = null, onDone: (() -> Unit)? = null) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).border(if (pulse) 3.dp else 1.5.dp, color, RoundedCornerShape(14.dp)).background(color.copy(alpha = .15f), RoundedCornerShape(14.dp)).padding(12.dp)) {
+        Text(title, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+        hold?.let { Text(it, color = Amber) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            onSilence?.let { OutlinedButton(onClick = it, modifier = Modifier.height(64.dp)) { Text("Silence") } }
+            onDone?.let { Button(onClick = it, modifier = Modifier.height(64.dp)) { Text("Done") } }
         }
+    }
+}
+internal fun recipeColor(session: Session, recipeId: String?): Color =
+    session.plan.recipes.indexOfFirst { it.id == recipeId }.takeIf { it >= 0 }?.let { RecipeColors[it % RecipeColors.size] } ?: Muted
+
+@Composable private fun RingRows(session: Session, ringSteps: List<Ring>, clock: State<Long>, onDone: (String) -> Unit, onAcknowledge: (String) -> Unit) {
+    val nowMs = clock.value
+    ringSteps.forEach { ring ->
+        val timer = session.plan.steps.first { it.id == ring.stepId }
+        val next = ring.followUpId?.let { id -> session.plan.steps.first { it.id == id } }
+        InterruptRow(
+            title = next?.title ?: "${timer.timerLabel ?: timer.title} done",
+            color = recipeColor(session, timer.recipe),
+            pulse = (nowMs / 1000L) % 2L == 0L,
+            hold = if (ring.holdPassed && timer.maxHoldSec != null)
+                "Waiting ${Times.duration(((nowMs - ring.endedAtMs) / 1000L).toInt())}. Planned hold was ${Times.duration(timer.maxHoldSec)}." else null,
+            onSilence = { onAcknowledge(ring.stepId) },
+            onDone = if (next?.interrupt == true && session.steps.getValue(next.id).status == Status.RUNNING)
+                ({ onDone(next.id) }) else null,
+        )
+    }
+}
+
+@Composable private fun NowBlock(session: Session, id: String, clock: State<Long>, showClockTimes: Boolean, onToggleClockTimes: () -> Unit, onDone: (String) -> Unit, onExtend: (String, Int) -> Unit) {
+    val step = session.plan.steps.first { it.id == id }
+    val color = recipeColor(session, step.recipe)
+    Column(Modifier.fillMaxWidth().background(color, RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)).padding(20.dp)) {
+        Overline(session, step, clock, showClockTimes, onToggleClockTimes)
         Spacer(Modifier.height(8.dp))
-        Text(step.title, style = MaterialTheme.typography.displaySmall.copy(color = Background), fontWeight = FontWeight.Bold)
-        step.detail?.let { detail ->
-            Spacer(Modifier.height(4.dp))
-            Text(detail, style = MaterialTheme.typography.bodyMedium.copy(color = Background.copy(alpha = 0.8f)))
-        }
-        if (step.tools.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            val toolNames = step.tools.joinToString(" \u00B7 ") { tid -> session.plan.tools.find { it.id == tid.id }?.name ?: tid.id }
-            Text(toolNames, style = MaterialTheme.typography.bodySmall.copy(color = Background.copy(alpha = 0.7f)))
-        }
-        Spacer(Modifier.height(12.dp))
-        val secLeft = CookingTimes.remainingSec(session, step.id, nowMs)
-        val remainingText = when {
-            secLeft > 0 -> "${formatTime(secLeft)} left"
-            secLeft < 0 -> "${formatTime(-secLeft)} over time"
-            else -> "Time is up"
-        }
-        Text(remainingText, style = MaterialTheme.typography.displaySmall.copy(color = Background, fontWeight = FontWeight.Bold))
-        Spacer(Modifier.height(12.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            OutlinedButton(onClick = { onExtend(step.id, 60) }, modifier = Modifier.width(96.dp).height(76.dp)) { Text("+1 min") }
-            Button(onClick = { onDone(step.id) }, modifier = Modifier.weight(1f).height(76.dp)) {
-                Text("Done", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
-            }
-        }
-    }
-}
-
-@Composable
-private fun renderFreeState(session: app.fourburners.model.Session, view: app.fourburners.engine.LiveState, projected: List<app.fourburners.engine.ProjectedStep>, nowMs: Long, onStartEarly: () -> Unit) {
-    if (view.nowStepId != null || view.finished) return
-    Card(modifier = Modifier.fillMaxWidth().padding(16.dp), shape = CardDefaults.outlinedShape) {
-        Column(modifier = Modifier.padding(20.dp).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Nothing needs you", style = MaterialTheme.typography.headlineSmall.copy(color = Muted))
-            view.free?.nextStepId?.let { nextId ->
-                val nextStep = session.plan.steps.first { it.id == nextId }
-                val projNext = projected.find { it.stepId == nextId }
-                if (projNext != null) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(formatTime(((projNext.startMs - nowMs) / 1000L).toInt().coerceAtLeast(0)), style = MaterialTheme.typography.displayLarge.copy(color = Aqua, fontWeight = FontWeight.Bold))
-                    Text("next: ${nextStep.title}", style = MaterialTheme.typography.bodyMedium.copy(color = Muted))
+        AutoTitle(step.title)
+        step.detail?.let { Text(it, color = Background, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp)) }
+        val warning = SessionEngine.toolWarning(session, id)
+        if (warning != null) Text(warning, color = Amber, modifier = Modifier.padding(top = 8.dp).background(Background, RoundedCornerShape(8.dp)).padding(8.dp))
+        else if (step.tools.isNotEmpty()) Text(step.tools.joinToString(" · ") { use -> session.plan.tools.first { it.id == use.id }.name }, color = Background, modifier = Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
+        Remaining(session, id, clock)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            // On narrow phones the wide Done target gets its own row.
+            if (maxWidth < 334.dp) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { onDone(id) }, modifier = Modifier.fillMaxWidth().height(76.dp), colors = ButtonDefaults.buttonColors(containerColor = Background, contentColor = Foreground)) { Text("Done", fontSize = 30.sp) }
+                    OutlinedButton(onClick = { onExtend(id, 60) }, modifier = Modifier.width(96.dp).height(76.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Background)) { Text("+1 min") }
                 }
-            }
-            Spacer(Modifier.height(16.dp))
-            Button(onClick = onStartEarly, modifier = Modifier.height(76.dp)) { Text("Start next early") }
-        }
-    }
-}
-
-@Composable
-private fun renderInterruptBar(session: app.fourburners.model.Session, view: app.fourburners.engine.LiveState, onDone: (String) -> Unit) {
-    if (view.interruptIds.isEmpty()) return
-    view.interruptIds.forEach { intId ->
-        val intStep = session.plan.steps.first { it.id == intId }
-        Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(64.dp), shape = CardDefaults.outlinedShape) {
-            Row(modifier = Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(intStep.title, style = MaterialTheme.typography.bodyMedium.copy(color = Foreground))
-                Spacer(Modifier.weight(1f))
-                Button(onClick = { onDone(intId) }, modifier = Modifier.width(64.dp).height(56.dp)) { Text("Done") }
+            } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { onExtend(id, 60) }, modifier = Modifier.width(96.dp).height(76.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = Background)) { Text("+1 min") }
+                Button(onClick = { onDone(id) }, modifier = Modifier.weight(1f).height(76.dp), colors = ButtonDefaults.buttonColors(containerColor = Background, contentColor = Foreground)) { Text("Done", fontSize = 30.sp) }
             }
         }
     }
 }
 
-@Composable
-private fun renderTimers(session: app.fourburners.model.Session, view: app.fourburners.engine.LiveState, nowMs: Long) {
-    if (view.timerIds.isEmpty()) return
-    Column(modifier = Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        view.timerIds.forEach { timerId ->
-            val timerStep = session.plan.steps.first { it.id == timerId }
-            val endMs = Simulator.endMs(session, timerStep)
-            val remaining = ((endMs - nowMs) / 1000L).coerceAtLeast(0L).toInt()
-            val recipeColor = timerStep.recipe?.let { rId ->
-                session.plan.recipes.indexOfFirst { it.id == rId }.takeIf { it >= 0 }?.let { RecipeColors[it % 4] }
-            } ?: Aqua
-            Card(modifier = Modifier.fillMaxWidth(), shape = CardDefaults.outlinedShape) {
-                Row(modifier = Modifier.fillMaxSize().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.size(4.dp).clip(androidx.compose.foundation.shape.CircleShape).background(recipeColor))
-                    Spacer(Modifier.width(8.dp))
-                    val recipeName = timerStep.recipe?.let { sid -> session.plan.recipes.find { it.id == sid }?.short ?: "" }
-                    Text("$recipeName \u00B7 ${timerStep.timerLabel ?: "timer"}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, color = Foreground))
-                    Spacer(Modifier.weight(1f))
-                    Text(formatTime(remaining), style = MaterialTheme.typography.headlineLarge.copy(color = Foreground, fontWeight = FontWeight.Bold))
+@Composable private fun FreeState(session: Session, view: LiveState, clock: State<Long>, showClockTimes: Boolean, onStartEarly: () -> Unit) {
+    val nowMs = clock.value
+    if (view.nowStepId == null && !view.finished) Column(Modifier.fillMaxWidth().padding(16.dp).dashedOutline(Hairline).padding(20.dp)) {
+        Text("Nothing needs you", style = MaterialTheme.typography.headlineLarge)
+        view.free?.untilMs?.let { Text(Times.countdown(((it - nowMs) / 1000L).toInt()), fontSize = 72.sp, color = Aqua) }
+        view.free?.nextStepId?.let { id ->
+            val step = session.plan.steps.first { it.id == id }
+            val at = view.free?.untilMs ?: nowMs
+            Text("next: ${step.title} at ${if (showClockTimes) clockTime(at) else Times.offset(((at - session.startedAtMs) / 1000L).toInt())}", color = Muted)
+        }
+        OutlinedButton(onClick = onStartEarly, modifier = Modifier.fillMaxWidth().height(76.dp)) { Text("Start next early") }
+    }
+}
+
+@Composable private fun TimersAndThen(session: Session, view: LiveState, clock: State<Long>, showClockTimes: Boolean) {
+    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        view.timerIds.forEach { id ->
+            val step = session.plan.steps.first { it.id == id }
+            val state = session.steps.getValue(id)
+            val end = Simulator.endMs(session, step)
+            val color = recipeColor(session, step.recipe)
+            Column(Modifier.fillMaxWidth().border(1.5.dp, color, RoundedCornerShape(14.dp)).background(color.copy(alpha = .15f), RoundedCornerShape(14.dp)).padding(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        val recipe = session.plan.recipes.firstOrNull { it.id == step.recipe }
+                        Text("${recipe?.short ?: recipe?.name ?: "Cooking"} · ${step.timerLabel ?: "timer"}", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        if (showClockTimes) Text("until ${clockTime(end)}", color = Muted)
+                    }
+                    TimerCountdown(end, clock)
                 }
+                TimerProgress(requireNotNull(state.startedAtMs), end, clock, color)
             }
         }
+        ThenSection(session, clock)
     }
 }
 
-@Composable
-private fun renderThenSection(projected: List<app.fourburners.engine.ProjectedStep>, session: app.fourburners.model.Session, nowMs: Long) {
-    val pendingSteps = projected.filter { ps -> session.steps[ps.stepId]?.status == Status.PENDING }
-        .sortedBy { it.startMs }.take(2)
-    if (pendingSteps.isEmpty()) return
-    Column(modifier = Modifier.padding(horizontal = 16.dp).padding(top = 16.dp)) {
-        Text("THEN", style = MaterialTheme.typography.labelMedium.copy(color = Muted, fontWeight = FontWeight.SemiBold))
-        pendingSteps.forEach { ps ->
-            val pStep = session.plan.steps.first { it.id == ps.stepId }
-            val startSec = ((ps.startMs - nowMs) / 1000L).toInt().coerceAtLeast(0)
-            Text("${formatTime(startSec)} ${pStep.title}", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold, color = Foreground))
+@Composable private fun ThenSection(session: Session, clock: State<Long>) {
+    val nowMs = clock.value
+    val then = Then.items(session, nowMs).take(2)
+    if (then.isNotEmpty()) {
+        Text("THEN", color = Muted, style = MaterialTheme.typography.labelMedium)
+        then.forEachIndexed { index, item ->
+            val title = item.stepId?.let { id -> session.plan.steps.first { it.id == id }.title } ?: "Free for ${Times.duration(item.freeSec)}"
+            Text(title, fontSize = if (index == 0) 20.sp else 16.sp, color = if (index == 0) Foreground else Muted)
         }
     }
 }
 
-@Composable
-private fun renderBottomButtons(onViewSchedule: () -> Unit) {
-    Row(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedButton(onClick = {}, modifier = Modifier.weight(1f).height(56.dp)) { Text("Adjust") }
-        OutlinedButton(onClick = {}, modifier = Modifier.weight(1f).height(56.dp)) { Text("Kitchen") }
-        Button(onClick = onViewSchedule, modifier = Modifier.weight(1f).height(56.dp)) { Text("Full schedule") }
+@Composable private fun UndoBar(session: Session, clock: State<Long>, onUndo: () -> Unit) {
+    val nowMs = clock.value
+    if (SessionEngine.canUndo(session, nowMs)) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        val title = session.plan.steps.firstOrNull { it.id == session.undo?.stepId }?.title.orEmpty()
+        Text("Marked done: $title", Modifier.weight(1f), color = Muted)
+        TextButton(onClick = onUndo, modifier = Modifier.heightIn(min = 56.dp)) { Text("Undo") }
     }
 }
 
-@Composable
-private fun renderUndoBar(session: app.fourburners.model.Session, nowMs: Long, onUndo: () -> Unit) {
-    if (!SessionEngine.canUndo(session, nowMs)) return
-    Card(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(56.dp)) {
-        Row(modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Marked done", style = MaterialTheme.typography.bodyMedium.copy(color = Muted))
-            Spacer(Modifier.weight(1f))
-            Button(onClick = onUndo, modifier = Modifier.height(56.dp).width(56.dp)) { Text("U") }
+@Composable private fun Overline(session: Session, step: Step, clock: State<Long>, showClockTimes: Boolean, onToggleClockTimes: () -> Unit) {
+    val nowMs = clock.value
+    val serveAt = SessionEngine.project(session, nowMs).maxOfOrNull { it.endMs } ?: nowMs
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        val recipe = session.plan.recipes.firstOrNull { it.id == step.recipe }
+        Text((recipe?.short ?: recipe?.name ?: "Cooking").uppercase(), color = Background, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+        Box(Modifier.clickable(onClick = onToggleClockTimes).heightIn(min = 56.dp).widthIn(min = 56.dp).padding(start = 8.dp),
+            contentAlignment = Alignment.Center) {
+            Text(if (showClockTimes) "${clockTime(nowMs)} \u00B7 serve ${clockTime(serveAt)}"
+                else "${Times.offset(SessionEngine.elapsedSec(session, nowMs))} \u00B7 serve in ${Times.total(((serveAt - nowMs) / 1000L).toInt().coerceAtLeast(0))}",
+                color = Background, style = MaterialTheme.typography.labelMedium)
         }
     }
+}
+@Composable private fun TimerProgress(start: Long, end: Long, clock: State<Long>, color: Color) {
+    val progress = if (end <= start) 1f else ((clock.value - start).toFloat() / (end - start)).coerceIn(0f, 1f)
+    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(8.dp), color = color, trackColor = Background)
 }

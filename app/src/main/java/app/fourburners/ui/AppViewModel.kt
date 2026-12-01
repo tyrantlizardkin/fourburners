@@ -2,6 +2,8 @@ package app.fourburners.ui
 
 import androidx.lifecycle.ViewModel
 import app.fourburners.data.SessionRepository
+import app.fourburners.data.SessionController
+import app.fourburners.data.Settings
 import app.fourburners.engine.SessionEngine
 import app.fourburners.model.Plan
 import app.fourburners.model.Session
@@ -20,6 +22,7 @@ sealed interface Screen {
     object Live : Screen
     object Schedule : Screen
     object Done : Screen
+    object Debug : Screen
 }
 
 data class UiState(
@@ -29,39 +32,47 @@ data class UiState(
     val session: Session? = null,
     val nowMs: Long = 0L,
     val confirmReplacement: Boolean = false,
+    val receivedText: String = "",
+    val showStalePrompt: Boolean = false,
 )
 
 class AppViewModel(
-    private val store: SessionRepository,
+    val controller: SessionController,
+    val settings: Settings? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
+    constructor(store: SessionRepository, clock: () -> Long = System::currentTimeMillis) :
+        this(SessionController(store, clock = clock), null, clock)
     private val _state = MutableStateFlow(UiState(nowMs = clock()))
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     init {
-        store.load()?.let { acceptSession(it, _state.value.nowMs) }
+        controller.session.value?.let { acceptSession(it, _state.value.nowMs) }
+        _state.update { it.copy(showStalePrompt = controller.stale) }
     }
 
     /** Also called immediately on resume, catching up events that happened while stopped. */
     fun tick() {
         val nowMs = clock()
-        val session = _state.value.session
+        controller.refresh()
+        val session = controller.session.value
         if (session == null) _state.update { it.copy(nowMs = nowMs) }
         else acceptSession(session, nowMs)
     }
 
     fun onSessionFinished() {
-        store.clear()
+        controller.end()
+        settings?.clearScales()
         _state.value = UiState(nowMs = clock())
     }
 
     fun importText(text: String) {
         when (val result = PlanParser.parse(text)) {
             is ParseResult.Ok -> _state.update {
-                it.copy(plan = result.plan, errors = emptyList(), screen = Screen.Import, confirmReplacement = false)
+                it.copy(plan = result.plan, errors = emptyList(), screen = Screen.Import, confirmReplacement = false, receivedText = text)
             }
             is ParseResult.Failed -> _state.update {
-                it.copy(plan = null, errors = result.errors, screen = Screen.Import, confirmReplacement = false)
+                it.copy(plan = null, errors = result.errors, screen = Screen.Import, confirmReplacement = false, receivedText = text)
             }
         }
     }
@@ -95,7 +106,9 @@ class AppViewModel(
     private fun startImportedPlan() {
         val plan = _state.value.plan ?: return
         val nowMs = clock()
-        acceptSession(SessionEngine.start(plan, nowMs), nowMs, resetRoute = true)
+        settings?.clearScales()
+        controller.start(plan)
+        acceptSession(requireNotNull(controller.session.value), nowMs, resetRoute = true)
         _state.update { it.copy(plan = null, errors = emptyList(), confirmReplacement = false) }
     }
 
@@ -106,18 +119,19 @@ class AppViewModel(
     fun undo() = act(SessionEngine::undo)
 
     private fun act(action: (Session, Long) -> Session) {
-        val session = _state.value.session ?: return
+        if (controller.session.value == null) return
         val nowMs = clock()
-        acceptSession(action(session, nowMs), nowMs)
+        controller.act(action)
+        acceptSession(requireNotNull(controller.session.value), nowMs)
     }
 
     private fun acceptSession(session: Session, nowMs: Long, resetRoute: Boolean = false) {
         val advanced = SessionEngine.advance(session, nowMs)
-        if (advanced != _state.value.session) store.save(advanced)
         _state.update { previous ->
             val screen = when {
                 resetRoute -> screenFor(advanced)
                 previous.screen == Screen.Import -> Screen.Import
+                previous.screen == Screen.Debug -> Screen.Debug
                 finished(advanced) -> Screen.Done
                 previous.screen == Screen.Schedule -> Screen.Schedule
                 else -> Screen.Live
@@ -135,5 +149,11 @@ class AppViewModel(
 
     fun navigate(screen: Screen) {
         _state.update { it.copy(screen = screen) }
+    }
+
+    fun keepStaleSession() { _state.update { it.copy(showStalePrompt = false) } }
+
+    fun showDebug() {
+        if (_state.value.session != null) navigate(Screen.Debug)
     }
 }

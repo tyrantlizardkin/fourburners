@@ -1,128 +1,194 @@
-package app.fourburners
+﻿package app.fourburners
 
-import android.content.Intent
+import android.Manifest
+import android.app.NotificationManager
+import android.content.BroadcastReceiver
 import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.provider.Settings as AndroidSettings
+import android.view.WindowManager
 import android.widget.Toast
-import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.ui.Modifier
-import app.fourburners.data.SessionStore
-import app.fourburners.ui.AppViewModel
-import app.fourburners.ui.Screen
-import app.fourburners.ui.CookingTimes
+import app.fourburners.alarm.RingingService
 import app.fourburners.engine.SessionEngine
-import app.fourburners.ui.screens.formatTime
-import app.fourburners.ui.screens.DoneScreen
-import app.fourburners.ui.screens.EmptyScreen
-import app.fourburners.ui.screens.ImportScreen
-import app.fourburners.ui.screens.LiveScreen
-import app.fourburners.ui.screens.ScheduleScreen
+import app.fourburners.model.Status
+import app.fourburners.format.Times
+import app.fourburners.ui.*
+import app.fourburners.ui.screens.*
 import app.fourburners.ui.theme.FourBurnersTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
 class MainActivity : ComponentActivity() {
-
     private lateinit var viewModel: AppViewModel
+    private var receiverRegistered = false
+    private var permissionRevision by mutableIntStateOf(0)
+    private val timeChanges = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            permissionRevision++
+            fourBurners.controller.refresh(forceSync = true)
+            viewModel.tick()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
+        val app = fourBurners
         viewModel = ViewModelProvider(this, viewModelFactory {
-            initializer { AppViewModel(SessionStore(applicationContext)) }
+            initializer { AppViewModel(app.controller, app.settings) }
         })[AppViewModel::class.java]
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
+            val tickingState = viewModel.state.collectAsStateWithLifecycle()
+            val state by remember { derivedStateOf { tickingState.value.copy(nowMs = 0L) } }
+            val clock = remember { derivedStateOf { tickingState.value.nowMs } }
+            val settings by app.settings.data.collectAsStateWithLifecycle()
+            var showAdjust by remember { mutableStateOf(false) }
+            var confirmEnd by remember { mutableStateOf(false) }
+            val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+                permissionRevision++
+            }
+            val toggleClock = { app.settings.update { it.copy(showClockTimes = !it.showClockTimes) } }
             LaunchedEffect(Unit) {
                 lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                    while (isActive) {
-                        viewModel.tick()
-                        delay(1000L)
+                    while (isActive) { viewModel.tick(); delay(1000L) }
+                }
+            }
+            LaunchedEffect(state.session) {
+                RingingService.reconcile(this@MainActivity)
+            }
+            LaunchedEffect(state.session?.startedAtMs, settings.notificationPrompted) {
+                if (state.session != null && !settings.notificationPrompted) {
+                    app.settings.update { it.copy(notificationPrompted = true) }
+                    if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@MainActivity,
+                            Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                        requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                     }
                 }
             }
+            DisposableEffect(state.screen) {
+                if (state.screen == Screen.Live) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                onDispose { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+            }
+            // Re-read after permission results and lifecycle ticks, including changes in system settings.
+            val notificationsAllowed = remember(permissionRevision, state.session, state.screen) {
+                getSystemService(NotificationManager::class.java).areNotificationsEnabled() &&
+                    getSystemService(NotificationManager::class.java).getNotificationChannel("timers")?.importance != NotificationManager.IMPORTANCE_NONE
+            }
+            val exactAllowed = app.alarms.exactAllowed()
+            val warning = when {
+                !notificationsAllowed -> "Notifications are off. Timers will only alert while this screen is open."
+                !exactAllowed -> "Exact alarms are off. Timers will only ring while this screen is open."
+                else -> null
+            }
+            val allow = {
+                val intent = if (!notificationsAllowed) Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(AndroidSettings.EXTRA_APP_PACKAGE, packageName)
+                else if (Build.VERSION.SDK_INT >= 31) Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))
+                else Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+                startActivity(intent)
+            }
             FourBurnersTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    val state by viewModel.state.collectAsStateWithLifecycle()
+                Scaffold { innerPadding ->
                     if (state.confirmReplacement) {
-                        state.session?.let { session ->
-                            AlertDialog(
-                                onDismissRequest = { viewModel.cancelImport() },
-                                title = { Text("Replace current cook?") },
-                                text = {
-                                    Text("A cook is in progress (${formatTime(SessionEngine.elapsedSec(session, state.nowMs))} of ${formatTime(CookingTimes.plannedSec(session.plan))}). Replace it?")
-                                },
-                                confirmButton = {
-                                    TextButton(onClick = { viewModel.replaceCooking() }) { Text("Replace") }
-                                },
-                                dismissButton = {
-                                    TextButton(onClick = { viewModel.cancelImport() }) { Text("Keep") }
-                                },
-                            )
+                        AlertDialog(onDismissRequest = { viewModel.cancelImport() },
+                            title = { Text("Replace current cook?") },
+                            text = {
+                                val cook = state.session
+                                val elapsed = cook?.let { Times.offset(SessionEngine.elapsedSec(it, clock.value)) } ?: "0:00"
+                                val planned = cook?.let { Times.offset(((CookingTimes.plannedSec(it.plan) + 30) / 60) * 60) } ?: "0:00"
+                                Text("A cook is in progress ($elapsed of $planned). Replace it?")
+                            },
+                            confirmButton = { TextButton(onClick = { viewModel.replaceCooking() }) { Text("Replace") } },
+                            dismissButton = { TextButton(onClick = { viewModel.cancelImport() }) { Text("Keep") } })
+                    }
+                    if (state.showStalePrompt) {
+                        AlertDialog(onDismissRequest = { viewModel.keepStaleSession() },
+                            title = { Text("Resume this cook?") },
+                            text = { Text("This cook is more than 12 hours old or starts in the future.") },
+                            confirmButton = { TextButton(onClick = { viewModel.keepStaleSession() }) { Text("Keep") } },
+                            dismissButton = { TextButton(onClick = { viewModel.onSessionFinished() }) { Text("Discard") } })
+                    }
+                    if (confirmEnd) {
+                        AlertDialog(onDismissRequest = { confirmEnd = false }, title = { Text("End session?") },
+                            text = { Text("Ends the cook and cancels all timers.") },
+                            confirmButton = { TextButton(onClick = {
+                                confirmEnd = false; showAdjust = false; viewModel.onSessionFinished()
+                                RingingService.reconcile(this@MainActivity)
+                            }) { Text("End session") } },
+                            dismissButton = { TextButton(onClick = { confirmEnd = false }) { Text("Keep cooking") } })
+                    }
+                    if (showAdjust) {
+                        AdjustSheet(settings.showClockTimes, toggleClock,
+                            onEnd = { confirmEnd = true }, onDismiss = { showAdjust = false })
+                    }
+                    LaunchedEffect(state.screen) {
+                        if (state.screen != Screen.Live) { showAdjust = false; confirmEnd = false }
+                    }
+                    BackHandler(enabled = state.screen in listOf(Screen.Import, Screen.Schedule, Screen.Debug)) {
+                        if (state.screen == Screen.Import) viewModel.cancelImport() else {
+                            viewModel.tick()
+                            viewModel.navigate(if (state.session?.steps?.values?.all { it.status == Status.DONE } == true) Screen.Done else Screen.Live)
                         }
                     }
-                    BackHandler(enabled = state.screen == Screen.Schedule || state.screen == Screen.Import) {
-                        if (state.screen == Screen.Import) viewModel.cancelImport()
-                        else viewModel.navigate(Screen.Live)
-                    }
-                    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                    Box(Modifier.fillMaxSize().padding(innerPadding)) {
                         when (state.screen) {
-                            Screen.Empty -> EmptyScreen(
-                                onPastePlan = { pastePlan() },
-                                onLoadSample = { viewModel.loadSample(this@MainActivity) },
-                            )
-                            Screen.Import -> ImportScreen(
-                                plan = state.plan,
-                                errors = state.errors,
-                                onStartCooking = { viewModel.startCooking() },
-                                onCancel = { viewModel.cancelImport() },
-                                onPasteCorrected = { pastePlan() },
-                            )
-                            Screen.Live -> state.session?.let { session ->
-                                LiveScreen(
-                                    session = session,
-                                    nowMs = state.nowMs,
-                                    onDone = { viewModel.done(it) },
-                                    onStartEarly = { viewModel.startEarly() },
-                                    onExtend = { id, sec -> viewModel.extend(id, sec) },
-                                    onAcknowledge = { viewModel.acknowledge(it) },
-                                    onUndo = { viewModel.undo() },
-                                    onViewSchedule = { viewModel.navigate(Screen.Schedule) },
-                                )
-                            }
-                            Screen.Schedule -> state.session?.let { session ->
-                                ScheduleScreen(
-                                    session = session,
-                                    nowMs = state.nowMs,
-                                    onBack = { viewModel.navigate(Screen.Live) },
-                                )
-                            }
-                            Screen.Done -> {
-                                val doneSession = state.session
-                                if (doneSession != null) {
-                                    DoneScreen(
-                                        session = doneSession,
-                                        onClose = {
-                                            viewModel.onSessionFinished()
-                                        },
-                                    )
+                            Screen.Empty -> Column(Modifier.fillMaxSize()) {
+                                Box(Modifier.weight(1f)) { EmptyScreen(onPastePlan = { pastePlan() }, onLoadSample = { viewModel.loadSample(this@MainActivity) }) }
+                                if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
+                                    TextButton(onClick = {
+                                        viewModel.loadSample(this@MainActivity); viewModel.startCooking(); viewModel.showDebug()
+                                    }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Debug sample") }
                                 }
+                            }
+                            Screen.Import -> ImportScreen(plan = state.plan, errors = state.errors,
+                                onStartCooking = { viewModel.startCooking() }, onCancel = { viewModel.cancelImport() },
+                                onPasteCorrected = { pastePlan() }, nowMs = clock.value, receivedText = state.receivedText,
+                                showClockTimes = settings.showClockTimes, onToggleClockTimes = toggleClock)
+                            Screen.Live -> state.session?.let { session ->
+                                LiveScreen(session, 0L, onDone = { viewModel.done(it) },
+                                    onStartEarly = { viewModel.startEarly() }, onExtend = { id, sec -> viewModel.extend(id, sec) },
+                                    onAcknowledge = { viewModel.acknowledge(it) }, onUndo = { viewModel.undo() },
+                                    onViewSchedule = { viewModel.navigate(Screen.Schedule) },
+                                    showClockTimes = settings.showClockTimes, onToggleClockTimes = toggleClock,
+                                    onAdjust = { showAdjust = true }, permissionWarning = warning, onAllow = allow, clock = clock)
+                            }
+                            Screen.Schedule -> state.session?.let {
+                                ScheduleScreen(it, clock.value, onBack = { viewModel.navigate(Screen.Live) }, showClockTimes = settings.showClockTimes)
+                            }
+                            Screen.Done -> state.session?.let { completed -> key(permissionRevision) {
+                                DoneScreen(completed, onClose = { viewModel.onSessionFinished(); RingingService.reconcile(this@MainActivity) },
+                                    showClockTimes = settings.showClockTimes)
+                            } }
+                            Screen.Debug -> state.session?.let {
+                                DebugScreen(it, clock.value, onDone = { id -> viewModel.done(id) }, onBack = { viewModel.navigate(Screen.Live) })
                             }
                         }
                     }
@@ -131,27 +197,61 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleIntent(intent)
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable private fun AdjustSheet(showClockTimes: Boolean, toggle: () -> Unit, onEnd: () -> Unit, onDismiss: () -> Unit) {
+        ModalBottomSheet(onDismissRequest = onDismiss) {
+            Column(Modifier.fillMaxWidth().padding(20.dp)) {
+                Text("Adjust", style = MaterialTheme.typography.headlineSmall)
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Show clock times", modifier = Modifier.padding(top = 16.dp))
+                    Switch(checked = showClockTimes, onCheckedChange = { toggle() })
+                }
+                TextButton(onClick = onEnd, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("End session", color = MaterialTheme.colorScheme.error) }
+                Text("Ends the cook and cancels all timers.")
+                Spacer(Modifier.height(24.dp))
+            }
+        }
     }
+
+    override fun onStart() {
+        super.onStart()
+        permissionRevision++
+        fourBurners.visible = true
+        fourBurners.controller.refresh(forceSync = true)
+        viewModel.tick()
+        RingingService.reconcile(this)
+        if (!receiverRegistered) {
+            ContextCompat.registerReceiver(this, timeChanges, IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_CHANGED); addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            }, ContextCompat.RECEIVER_NOT_EXPORTED)
+            receiverRegistered = true
+        }
+    }
+    override fun onStop() {
+        fourBurners.visible = false
+        fourBurners.notifications.update(fourBurners.controller.session.value, System.currentTimeMillis())
+        if (receiverRegistered) { unregisterReceiver(timeChanges); receiverRegistered = false }
+        super.onStop()
+    }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handleIntent(intent) }
 
     private fun pastePlan() {
         val clip = getSystemService(ClipboardManager::class.java).primaryClip
         val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
-        if (text.isNullOrBlank()) {
-            Toast.makeText(this, "Copy a cook plan, then tap Paste plan.", Toast.LENGTH_LONG).show()
-        } else {
-            viewModel.importText(text)
-        }
+        if (text.isNullOrBlank()) Toast.makeText(this, "Copy a cook plan, then tap Paste plan.", Toast.LENGTH_LONG).show()
+        else viewModel.importText(text)
     }
-
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
-            val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
-            text?.let { viewModel.importText(it) }
-            intent.removeExtra(Intent.EXTRA_TEXT)
+        when {
+            intent?.action == Intent.ACTION_SEND && intent.type == "text/plain" -> {
+                intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.let { viewModel.importText(it) }
+                intent.removeExtra(Intent.EXTRA_TEXT)
+            }
+            intent?.action == Intent.ACTION_VIEW -> {
+                viewModel.importText(ImportLink.parse(intent.dataString.orEmpty()) ?: "The cookplan link could not be decoded.")
+                intent.data = null
+            }
+            intent?.action == "app.fourburners.OPEN_LIVE" && viewModel.state.value.session != null -> viewModel.cancelImport()
         }
     }
 }

@@ -18,6 +18,11 @@ data class LiveState(
 )
 
 object SessionEngine {
+    fun toolStates(session: Session, nowMs: Long): List<ToolNow> = EngineQueries.toolStates(session, nowMs)
+    fun toolWarning(session: Session, stepId: String): String? = EngineQueries.toolWarning(session, stepId)
+    fun ingredientStates(session: Session, recipeId: String): Map<String, IngredientState> =
+        EngineQueries.ingredientStates(session, recipeId)
+
     fun start(plan: Plan, nowMs: Long): Session = advance(Session(plan, nowMs,
         plan.steps.associate { it.id to StepState() }, slipSec = 0), nowMs)
 
@@ -113,7 +118,10 @@ object SessionEngine {
         if (nowMs < Simulator.recordedThrough(current)) return current
         val step = current.plan.steps.firstOrNull { it.id == stepId } ?: return current
         val state = current.steps.getValue(stepId)
-        if (step.kind != Kind.PASSIVE || state.status != Status.DONE || state.acknowledgedAtMs != null) return current
+        if (step.kind != Kind.PASSIVE || state.status != Status.DONE) return current
+        // An earlier silence does not consume the later hold warning's Silence action.
+        // Outside that new warning, repeat acknowledgements remain harmless no-ops.
+        if (state.acknowledgedAtMs != null && Alerts.holdWarnings(current, nowMs).none { it.stepId == stepId }) return current
         val undo = current.undo?.let { point ->
             // Catch up the alternate history before a newer acknowledgement advances its event floor.
             val previous = advance(current.copy(steps = point.prevSteps,

@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -21,6 +23,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.fourburners.ui.CookingTimes
+import app.fourburners.format.Times
 import app.fourburners.ui.theme.Aqua
 import app.fourburners.ui.theme.Amber
 import app.fourburners.ui.theme.Background
@@ -31,6 +34,7 @@ import app.fourburners.ui.theme.Muted
 fun DoneScreen(
     session: app.fourburners.model.Session,
     onClose: () -> Unit,
+    showClockTimes: Boolean = false,
 ) {
     val summary = CookingTimes.summary(session)
     val elapsedSec = summary.elapsedSec
@@ -38,7 +42,7 @@ fun DoneScreen(
     val diffSec = summary.diffSec
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Background).padding(24.dp),
+        modifier = Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState()).padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -54,17 +58,17 @@ fun DoneScreen(
 
         // Stat tiles
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            StatTile("Took", formatTime(elapsedSec))
-            StatTile("Planned", formatTime(totalPlannedSec))
+            StatTile("Took", Times.total(elapsedSec))
+            StatTile("Planned", Times.total(totalPlannedSec))
             val diffColor = if (diffSec > 0) Amber else Foreground
-            StatTile("Diff", if (diffSec > 0) "+${formatTime(diffSec)}" else formatTime(diffSec), color = diffColor)
+            StatTile("Diff", if (diffSec > 0) "+${Times.duration(diffSec)}" else if (diffSec < 0) "−${Times.duration(-diffSec)}" else "0 min", color = diffColor)
         }
 
         Spacer(Modifier.height(24.dp))
 
         // One line info
-        val startTime = java.text.SimpleDateFormat("h:mm a", LocalConfiguration.current.locales[0]).format(java.util.Date(session.startedAtMs))
-        Text("$startTime · ${formatTime(summary.activeSec)} hands-on · ${formatTime(summary.freeSec)} free", style = MaterialTheme.typography.bodyMedium.copy(color = Muted))
+        val startTime = clockTime(session.startedAtMs)
+        Text("${if (showClockTimes) "Started $startTime · " else ""}${Times.total(summary.activeSec)} hands-on · ${Times.total(summary.freeSec)} free", style = MaterialTheme.typography.bodyMedium.copy(color = Muted))
 
         Spacer(Modifier.height(32.dp))
 
