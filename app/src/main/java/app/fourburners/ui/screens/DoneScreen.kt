@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +36,8 @@ fun DoneScreen(
     session: app.fourburners.model.Session,
     onClose: () -> Unit,
     showClockTimes: Boolean = false,
+    onOpenRecipe: (String) -> Unit = {},
+    onSavedMeals: () -> Unit = {},
 ) {
     val summary = CookingTimes.summary(session)
     val elapsedSec = summary.elapsedSec
@@ -72,10 +75,16 @@ fun DoneScreen(
 
         Spacer(Modifier.height(32.dp))
 
+        RecipeChips(session.plan, shortNames = true, onOpenRecipe = onOpenRecipe)
+        Spacer(Modifier.height(16.dp))
+
         // Close button
         Button(onClick = onClose, modifier = Modifier.width(200.dp).height(56.dp)) {
             Text("Close")
         }
+        Text("Choose whether to save this meal when you close.", color = Muted,
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
+        TextButton(onClick = onSavedMeals, modifier = Modifier.height(56.dp)) { Text("Saved meals") }
     }
 }
 

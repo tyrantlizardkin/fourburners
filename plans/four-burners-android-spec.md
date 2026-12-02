@@ -495,7 +495,17 @@ One persisted boolean, `showClockTimes`, default off. It changes how step times 
 
 ### 9.10 Done
 
-Finish time as an overline in Aqua, "Everything is ready." in the display font at 44 sp. Three stat tiles: took, planned, difference (Amber if over). One line: start time, hands busy and free minutes. Button "Close" clears the session, with the note "Closing clears this cook. The plan is not kept."
+Finish time as an overline in Aqua, "Everything is ready." in the display font at 44 sp. Three stat tiles: took, planned, difference (Amber if over). One line: start time, hands busy and free minutes. Recipe chips open the completed cook's cards. Button "Close" asks "Keep this meal?" with optional name and note, and "Save meal" / "Discard" actions. Back dismisses the prompt and retains the completed cook. Saving must succeed before clearing the current session; a failed save leaves the cook and prompt available for retry. Ending an unfinished cook keeps the existing End session flow.
+
+### 9.11 Saved meals
+
+User-approved addition, 2026-12-02: keep only explicitly saved completed combinations. No automatic history.
+
+- Reachable from Empty, Done, and Live's Adjust sheet. List newest saves first, showing name, recipes, cooked date and actual duration.
+- Detail shows the optional note, recorded versus planned duration, hands-on/free time, chosen servings and recipe links. Recipe cards include optional step detail text. Changes to the displayed servings of an archived recipe do not mutate the archive or current cook.
+- "Cook again" opens Import with the original plan and saved servings. Start creates fresh timestamps and step states without altering the archive. A running cook still requires replacement confirmation; cancelling a saved preview returns to the saved meal and preserves the current cook.
+- Save completed session snapshots and per-recipe servings in a separate local atomic archive. Closing, ending or replacing the active cook cannot delete archived meals. Preserve corrupt archive files and refuse to overwrite them when loading fails.
+- "Delete saved meal" requires confirmation and affects only the archive entry. Cloud sync and automatic changes to scheduling based on previous cook times remain out of scope.
 
 ## 10. Kitchen input
 
@@ -720,7 +730,7 @@ Manual checks, listed in the README:
 
 ## 15. Out of scope for v1
 
-Computing or re-optimizing schedules, judging whether a plan is efficient, rescheduling for a scaled batch, ingredient state tracking beyond what tool states say, multiple cooks, multiple saved sessions, unit conversion other than to grams, estimating weights the plan did not supply, a recipe library beyond the current plan, voice control, tablets and landscape layouts, light theme, Wear OS, widgets, cloud sync, Play Store release work.
+Computing or re-optimizing schedules, judging whether a plan is efficient, rescheduling for a scaled batch, ingredient state tracking beyond what tool states say, multiple cooks, simultaneous active sessions, unit conversion other than to grams, estimating weights the plan did not supply, a recipe library independent of explicitly saved meals, voice control, tablets and landscape layouts, light theme, Wear OS, widgets, cloud sync, Play Store release work.
 
 ## 16. Appendix: instructions for the sender
 

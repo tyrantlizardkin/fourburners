@@ -196,6 +196,7 @@ fun RecipeScreen(
                     style = MaterialTheme.typography.bodyMedium)
                 if (isNow) Text("NOW", style = MaterialTheme.typography.labelSmall)
             }
+            step.detail?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
             cardStep.ingredients.forEach { IngredientRow(it, factor, gramsMode) }
             StepMeta(step, plan, session, status, projected, clock, showClockTimes)
             if (step.tools.isNotEmpty()) Text(step.tools.mapNotNull { use -> plan.tools.firstOrNull { it.id == use.id }?.name }

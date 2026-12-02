@@ -4,10 +4,13 @@ import androidx.lifecycle.ViewModel
 import app.fourburners.data.SessionRepository
 import app.fourburners.data.SessionController
 import app.fourburners.data.Settings
+import app.fourburners.data.SavedMealsRepository
 import app.fourburners.engine.SessionEngine
 import app.fourburners.model.Plan
 import app.fourburners.model.Session
 import app.fourburners.model.Status
+import app.fourburners.model.SavedMeal
+import java.util.UUID
 import app.fourburners.parse.ParseResult
 import app.fourburners.parse.PlanError
 import app.fourburners.parse.PlanParser
@@ -25,6 +28,8 @@ sealed interface Screen {
     object Done : Screen
     object Debug : Screen
     object Kitchen : Screen
+    object SavedMeals : Screen
+    data class SavedMeal(val id: String) : Screen
     /** One recipe's card over [from]; a card opened from Import shows the previewed plan. */
     data class Recipe(val recipeId: String, val from: Screen) : Screen
 }
@@ -40,17 +45,84 @@ data class UiState(
     val showStalePrompt: Boolean = false,
     /** Servings chosen on cards of a plan that has not started; they become the cook's at Start. */
     val previewScales: Map<String, Double> = emptyMap(),
+    val showSaveMealPrompt: Boolean = false,
+    val mealError: String? = null,
+    val importReturn: Screen? = null,
+    val referenceScales: Map<String, Double> = emptyMap(),
 )
 
 class AppViewModel(
     val controller: SessionController,
     val settings: Settings? = null,
+    private val archive: SavedMealsRepository? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     constructor(store: SessionRepository, clock: () -> Long = System::currentTimeMillis) :
-        this(SessionController(store, clock = clock), null, clock)
+        this(SessionController(store, clock = clock), null, null, clock)
     private val _state = MutableStateFlow(UiState(nowMs = clock()))
     val state: StateFlow<UiState> = _state.asStateFlow()
+    val savedMeals: StateFlow<List<SavedMeal>> = archive?.meals ?: MutableStateFlow(emptyList())
+
+    fun requestCloseCompleted() {
+        tick()
+        if (_state.value.screen == Screen.Done && _state.value.session?.let(::finished) == true) {
+            _state.update { it.copy(showSaveMealPrompt = true, mealError = null) }
+        }
+    }
+
+    fun dismissSaveMeal() { _state.update { it.copy(showSaveMealPrompt = false, mealError = null) } }
+
+    fun discardCompleted() {
+        if (_state.value.showSaveMealPrompt && _state.value.session?.let(::finished) == true) onSessionFinished()
+    }
+
+    fun saveCompletedMeal(name: String, note: String) {
+        val current = _state.value
+        val session = current.session?.takeIf(::finished) ?: return
+        if (!current.showSaveMealPrompt) return
+        try {
+            val repository = checkNotNull(archive)
+            val snapshot = session.copy(undo = null)
+            // If clearing the current session failed after saving, retry the same entry.
+            val existing = repository.meals.value.firstOrNull { it.session == snapshot }
+            repository.save(SavedMeal(existing?.id ?: UUID.randomUUID().toString(),
+                name.trim().ifBlank { mealName(session.plan) }, note.trim(), existing?.savedAtMs ?: clock(),
+                snapshot, settings?.data?.value?.scales.orEmpty()))
+            onSessionFinished()
+        } catch (_: Exception) {
+            _state.update { it.copy(mealError = "Couldn't save and close this meal. Your cook is still here. Try again.") }
+        }
+    }
+
+    fun openSavedMeals() {
+        _state.update { it.copy(screen = Screen.SavedMeals, mealError = archive?.readError) }
+    }
+
+    fun openSavedMeal(id: String) {
+        val meal = savedMeals.value.firstOrNull { it.id == id } ?: return
+        _state.update { it.copy(screen = Screen.SavedMeal(id), referenceScales = meal.scales, mealError = null) }
+    }
+
+    fun returnToCook() {
+        tick()
+        _state.update { it.copy(screen = screenFor(it.session), mealError = null) }
+    }
+
+    fun cookSavedMeal(id: String) {
+        val meal = savedMeals.value.firstOrNull { it.id == id } ?: return
+        _state.update { it.copy(screen = Screen.Import, plan = meal.session.plan, errors = emptyList(),
+            receivedText = "", previewScales = meal.scales, confirmReplacement = false,
+            showSaveMealPrompt = false, mealError = null, importReturn = Screen.SavedMeal(id)) }
+    }
+
+    fun deleteSavedMeal(id: String) {
+        try {
+            checkNotNull(archive).delete(id)
+            openSavedMeals()
+        } catch (_: Exception) {
+            _state.update { it.copy(mealError = "Couldn't delete this meal. Try again.") }
+        }
+    }
 
     init {
         controller.session.value?.let { acceptSession(it, _state.value.nowMs) }
@@ -75,10 +147,10 @@ class AppViewModel(
     fun importText(text: String) {
         when (val result = PlanParser.parse(text)) {
             is ParseResult.Ok -> _state.update {
-                it.copy(plan = result.plan, errors = emptyList(), screen = Screen.Import, confirmReplacement = false, receivedText = text, previewScales = emptyMap())
+                it.copy(plan = result.plan, errors = emptyList(), screen = Screen.Import, confirmReplacement = false, receivedText = text, previewScales = emptyMap(), importReturn = null, showSaveMealPrompt = false, mealError = null)
             }
             is ParseResult.Failed -> _state.update {
-                it.copy(plan = null, errors = result.errors, screen = Screen.Import, confirmReplacement = false, receivedText = text, previewScales = emptyMap())
+                it.copy(plan = null, errors = result.errors, screen = Screen.Import, confirmReplacement = false, receivedText = text, previewScales = emptyMap(), importReturn = null, showSaveMealPrompt = false, mealError = null)
             }
         }
     }
@@ -86,7 +158,7 @@ class AppViewModel(
     fun cancelImport() {
         tick()
         _state.update {
-            it.copy(plan = null, errors = emptyList(), screen = screenFor(it.session), confirmReplacement = false, previewScales = emptyMap())
+            it.copy(plan = null, errors = emptyList(), screen = it.importReturn ?: screenFor(it.session), confirmReplacement = false, previewScales = emptyMap(), importReturn = null)
         }
     }
 
@@ -116,7 +188,7 @@ class AppViewModel(
         settings?.update { it.copy(scales = scales) }
         controller.start(plan)
         acceptSession(requireNotNull(controller.session.value), nowMs, resetRoute = true)
-        _state.update { it.copy(plan = null, errors = emptyList(), confirmReplacement = false, previewScales = emptyMap()) }
+        _state.update { it.copy(plan = null, errors = emptyList(), confirmReplacement = false, previewScales = emptyMap(), importReturn = null) }
     }
 
     fun done(stepId: String) = act { session, now -> SessionEngine.done(session, stepId, now) }
@@ -140,6 +212,7 @@ class AppViewModel(
                 previous.screen == Screen.Import -> Screen.Import
                 previous.screen == Screen.Debug -> Screen.Debug
                 previous.screen is Screen.Recipe -> previous.screen
+                previous.screen == Screen.SavedMeals || previous.screen is Screen.SavedMeal -> previous.screen
                 finished(advanced) -> Screen.Done
                 previous.screen == Screen.Schedule -> Screen.Schedule
                 previous.screen == Screen.Kitchen -> Screen.Kitchen
@@ -162,12 +235,20 @@ class AppViewModel(
 
     fun openRecipe(recipeId: String) = _state.update { state ->
         val from = (state.screen as? Screen.Recipe)?.from ?: state.screen
-        val plan = if (from == Screen.Import) state.plan else state.session?.plan
+        val plan = when (from) {
+            Screen.Import -> state.plan
+            is Screen.SavedMeal -> savedMeals.value.firstOrNull { it.id == from.id }?.session?.plan
+            else -> state.session?.plan
+        }
         if (plan?.recipes?.any { it.id == recipeId } == true) state.copy(screen = Screen.Recipe(recipeId, from)) else state
     }
 
     fun closeRecipe() {
         val card = _state.value.screen as? Screen.Recipe ?: return
+        if (card.from is Screen.SavedMeal) {
+            _state.update { it.copy(screen = card.from) }
+            return
+        }
         if (card.from == Screen.Import && _state.value.plan != null) {
             _state.update { it.copy(screen = Screen.Import) }
             return
@@ -187,14 +268,20 @@ class AppViewModel(
     /** A value back at the base is removed, so an unscaled card stores nothing. */
     private fun changeServings(recipeId: String, change: (Double, Double?) -> Double) {
         val preview = (_state.value.screen as? Screen.Recipe)?.from == Screen.Import
-        val plan = if (preview) _state.value.plan else _state.value.session?.plan
+        val saved = (_state.value.screen as? Screen.Recipe)?.from as? Screen.SavedMeal
+        val plan = when {
+            preview -> _state.value.plan
+            saved != null -> savedMeals.value.firstOrNull { it.id == saved.id }?.session?.plan
+            else -> _state.value.session?.plan
+        }
         val base = (plan?.recipes?.firstOrNull { it.id == recipeId } ?: return).servings
         val unscaled = base ?: 1.0
         val edit = { scales: Map<String, Double> ->
             val next = change(scales[recipeId] ?: unscaled, base)
             if (next == unscaled) scales - recipeId else scales + (recipeId to next)
         }
-        if (preview) _state.update { it.copy(previewScales = edit(it.previewScales)) }
+        if (saved != null) _state.update { it.copy(referenceScales = edit(it.referenceScales)) }
+        else if (preview) _state.update { it.copy(previewScales = edit(it.previewScales)) }
         else settings?.update { it.copy(scales = edit(it.scales)) }
     }
 
@@ -204,3 +291,6 @@ class AppViewModel(
         if (_state.value.session != null) navigate(Screen.Debug)
     }
 }
+
+fun mealName(plan: Plan): String = plan.title?.takeIf { it.isNotBlank() }
+    ?: plan.recipes.joinToString(" + ") { it.name }

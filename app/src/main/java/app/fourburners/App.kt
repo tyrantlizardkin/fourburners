@@ -8,9 +8,11 @@ import app.fourburners.data.AlarmGateway
 import app.fourburners.data.SessionController
 import app.fourburners.data.SessionStore
 import app.fourburners.data.Settings
+import app.fourburners.data.SavedMeals
 
 class App : Application() {
     val settings by lazy { Settings(filesDir) }
+    val savedMeals by lazy { SavedMeals(filesDir) }
     val alarms by lazy { AlarmScheduler(this) }
     val notifications by lazy { Notifications(this) }
     val controller by lazy {

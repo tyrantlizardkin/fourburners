@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,7 @@ import app.fourburners.ui.theme.Muted
 fun EmptyScreen(
     onPastePlan: () -> Unit,
     onLoadSample: () -> Unit,
+    onSavedMeals: () -> Unit = {},
 ) {
     val context = LocalContext.current
     Box(
@@ -103,6 +105,9 @@ fun EmptyScreen(
                     modifier = Modifier.width(200.dp),
                 ) {
                     Text("Load sample")
+                }
+                OutlinedButton(onClick = onSavedMeals, modifier = Modifier.width(200.dp).heightIn(min = 44.dp)) {
+                    Text("Saved meals")
                 }
             }
         }

@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         val app = fourBurners
         viewModel = ViewModelProvider(this, viewModelFactory {
-            initializer { AppViewModel(app.controller, app.settings) }
+            initializer { AppViewModel(app.controller, app.settings, app.savedMeals) }
         })[AppViewModel::class.java]
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
             val state by remember { derivedStateOf { tickingState.value.copy(nowMs = 0L) } }
             val clock = remember { derivedStateOf { tickingState.value.nowMs } }
             val settings by app.settings.data.collectAsStateWithLifecycle()
+            val savedMeals by viewModel.savedMeals.collectAsStateWithLifecycle()
             var showAdjust by remember { mutableStateOf(false) }
             var confirmEnd by remember { mutableStateOf(false) }
             val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -117,6 +118,11 @@ class MainActivity : ComponentActivity() {
             }
             FourBurnersTheme {
                 Scaffold { innerPadding ->
+                    if (state.showSaveMealPrompt) state.session?.let { completed ->
+                        SaveMealDialog(completed.startedAtMs, mealName(completed.plan), state.mealError,
+                            onSave = { name, note -> viewModel.saveCompletedMeal(name, note) },
+                            onDiscard = { viewModel.discardCompleted() }, onDismiss = { viewModel.dismissSaveMeal() })
+                    }
                     if (state.confirmReplacement) {
                         AlertDialog(onDismissRequest = { viewModel.cancelImport() },
                             title = { Text("Replace current cook?") },
@@ -147,14 +153,17 @@ class MainActivity : ComponentActivity() {
                     }
                     if (showAdjust) {
                         AdjustSheet(settings.showClockTimes, toggleClock,
-                            onEnd = { confirmEnd = true }, onDismiss = { showAdjust = false })
+                            onEnd = { confirmEnd = true }, onDismiss = { showAdjust = false },
+                            onSavedMeals = { viewModel.openSavedMeals() })
                     }
                     LaunchedEffect(state.screen) {
                         if (state.screen != Screen.Live) { showAdjust = false; confirmEnd = false }
                     }
-                    BackHandler(enabled = state.screen is Screen.Recipe ||
+                    BackHandler(enabled = state.screen is Screen.Recipe || state.screen is Screen.SavedMeal || state.screen == Screen.SavedMeals ||
                         state.screen in listOf(Screen.Import, Screen.Schedule, Screen.Kitchen, Screen.Debug)) {
                         if (state.screen is Screen.Recipe) viewModel.closeRecipe()
+                        else if (state.screen is Screen.SavedMeal) viewModel.openSavedMeals()
+                        else if (state.screen == Screen.SavedMeals) viewModel.returnToCook()
                         else if (state.screen == Screen.Import) viewModel.cancelImport() else {
                             viewModel.tick()
                             viewModel.navigate(if (state.session?.steps?.values?.all { it.status == Status.DONE } == true) Screen.Done else Screen.Live)
@@ -164,15 +173,22 @@ class MainActivity : ComponentActivity() {
                         when (val screen = state.screen) {
                             is Screen.Recipe -> {
                                 val preview = screen.from == Screen.Import
-                                val cook = if (preview) null else state.session
-                                (if (preview) state.plan else cook?.plan)?.let { plan ->
+                                val savedRoute = screen.from as? Screen.SavedMeal
+                                val archived = savedRoute?.let { route -> savedMeals.firstOrNull { it.id == route.id } }
+                                val cook = if (preview || savedRoute != null) null else state.session
+                                (if (preview) state.plan else archived?.session?.plan ?: cook?.plan)?.let { plan ->
                                     val id = screen.recipeId
                                     RecipeScreen(plan = plan, recipeId = id, session = cook, clock = clock,
-                                        chosenServings = if (preview) state.previewScales[id] else settings.scales[id],
+                                        chosenServings = when {
+                                            preview -> state.previewScales[id]
+                                            savedRoute != null -> state.referenceScales[id]
+                                            else -> settings.scales[id]
+                                        },
                                         gramsMode = settings.gramsMode, trackProgress = settings.trackProgress,
                                         showClockTimes = settings.showClockTimes,
                                         backLabel = when {
                                             preview -> "‹ Plan"
+                                            savedRoute != null -> "‹ Saved meal"
                                             cook?.steps?.values?.all { it.status == Status.DONE } == true -> "‹ Back"
                                             screen.from == Screen.Schedule -> "‹ Full schedule"
                                             else -> "‹ Live"
@@ -184,11 +200,20 @@ class MainActivity : ComponentActivity() {
                                         onTrackProgress = { track -> app.settings.update { it.copy(trackProgress = track) } })
                                 }
                             }
+                            Screen.SavedMeals -> SavedMealsScreen(savedMeals, state.mealError,
+                                onBack = { viewModel.returnToCook() }, onOpen = { viewModel.openSavedMeal(it) })
+                            is Screen.SavedMeal -> savedMeals.firstOrNull { it.id == screen.id }?.let { meal ->
+                                SavedMealScreen(meal, state.mealError, onBack = { viewModel.openSavedMeals() },
+                                    onOpenRecipe = { viewModel.openRecipe(it) },
+                                    onCookAgain = { viewModel.cookSavedMeal(meal.id) },
+                                    onDelete = { viewModel.deleteSavedMeal(meal.id) })
+                            }
                             Screen.Kitchen -> state.session?.let {
                                 KitchenScreen(it, clock, settings.showClockTimes, onBack = { viewModel.navigate(Screen.Live) })
                             }
                             Screen.Empty -> Column(Modifier.fillMaxSize()) {
-                                Box(Modifier.weight(1f)) { EmptyScreen(onPastePlan = { pastePlan() }, onLoadSample = { viewModel.loadSample(this@MainActivity) }) }
+                                Box(Modifier.weight(1f)) { EmptyScreen(onPastePlan = { pastePlan() }, onLoadSample = { viewModel.loadSample(this@MainActivity) },
+                                    onSavedMeals = { viewModel.openSavedMeals() }) }
                                 if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
                                     TextButton(onClick = {
                                         viewModel.loadSample(this@MainActivity); viewModel.startCooking(); viewModel.showDebug()
@@ -214,8 +239,9 @@ class MainActivity : ComponentActivity() {
                                     onOpenRecipe = { id -> viewModel.openRecipe(id) })
                             }
                             Screen.Done -> state.session?.let { completed -> key(permissionRevision) {
-                                DoneScreen(completed, onClose = { viewModel.onSessionFinished(); RingingService.reconcile(this@MainActivity) },
-                                    showClockTimes = settings.showClockTimes)
+                                DoneScreen(completed, onClose = { viewModel.requestCloseCompleted() },
+                                    showClockTimes = settings.showClockTimes, onOpenRecipe = { viewModel.openRecipe(it) },
+                                    onSavedMeals = { viewModel.openSavedMeals() })
                             } }
                             Screen.Debug -> state.session?.let {
                                 DebugScreen(it, clock.value, onDone = { id -> viewModel.done(id) }, onBack = { viewModel.navigate(Screen.Live) })
@@ -228,7 +254,8 @@ class MainActivity : ComponentActivity() {
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
-    @Composable private fun AdjustSheet(showClockTimes: Boolean, toggle: () -> Unit, onEnd: () -> Unit, onDismiss: () -> Unit) {
+    @Composable private fun AdjustSheet(showClockTimes: Boolean, toggle: () -> Unit, onEnd: () -> Unit, onDismiss: () -> Unit,
+        onSavedMeals: () -> Unit) {
         ModalBottomSheet(onDismissRequest = onDismiss) {
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 Text("Adjust", style = MaterialTheme.typography.headlineSmall)
@@ -238,6 +265,7 @@ class MainActivity : ComponentActivity() {
                 }
                 TextButton(onClick = onEnd, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("End session", color = MaterialTheme.colorScheme.error) }
                 Text("Ends the cook and cancels all timers.")
+                TextButton(onClick = onSavedMeals, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Saved meals") }
                 Spacer(Modifier.height(24.dp))
             }
         }

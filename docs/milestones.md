@@ -67,3 +67,25 @@ Still requiring a device: every layout on the two new screens (step rail, "now" 
 Left for later milestones as planned: hold-to-repeat on the stepper and hold-to-peek (6), the timer sheet's link to the card and the remaining Adjust switches (5), all motion (6).
 
 Milestone 3 has no note in this file. Its code and tests are present and green, but its device checks (screen-off ringing, lock-screen actions, reboot) are not recorded anywhere as performed.
+
+## 2026-12-02 — Opt-in saved meals after Milestone 4 review
+
+User-approved addition: Close on Done asks “Keep this meal?” Save meal retains the completed combination, chosen servings, recorded session timing, optional name and note. Discard clears only the current cook. Back dismisses the prompt without saving or clearing; unfinished cooks retain the existing End session flow.
+
+Implemented a separate atomic local archive, a newest-first Saved meals list and detail view, archived recipe cards and Cook again through the existing Import preview/replacement flow. Replay creates a fresh session using the original schedule and saved servings. Displayed serving adjustments on archived cards do not edit history or current settings. Deleting a saved entry requires confirmation. Failed saves retain the completed cook; corrupt archives are preserved and protected from overwriting. Done now exposes recipe links, and recipe cards render step detail text.
+
+Verified:
+
+| Check | Result | Method |
+|---|---|---|
+| Baseline unit tests | Passed before implementation | `gradlew.bat testDebugUnitTest --offline --console=plain` |
+| Debug APK, JVM tests, lint | Passed | `gradlew.bat assembleDebug testDebugUnitTest lintDebug --offline --console=plain`; output in `build/saved-meals-verify.txt` |
+| JVM tests | 193 passed; zero failures/errors (179 before this addition) | XML reports in `app/build/test-results/testDebugUnitTest` |
+| New archive and flow tests | 14 passed | `SavedMealsTest`, `SavedMealsFlowTest`: archive roundtrip/recovery/corruption, unfinished-session rejection, prompt dismissal/discard, save failure, servings/timing retention, saved-card routing, fresh replay, current-cook preservation and deletion isolation |
+| Missing-feature failure | Confirmed before implementation | Tests failed to compile on missing saved-meal APIs; output in `build/saved-meals-red.txt` |
+| Android lint | Zero errors, 15 warnings | Generated lint report |
+| Independent read-only review | No actionable correctness findings | Reviewed save-before-clear, retry deduplication, reference isolation, replay and navigation |
+| Whitespace | Passed | `git diff --check` |
+| Device/emulator | Not verified | `adb devices` listed no devices |
+
+Device checks remaining: prompt Back/outside dismissal, keyboard and large-font sizing, activity recreation while entering a name/note, navigation from Empty/Adjust/Done through saved detail and recipe cards, save/discard/delete actions, and replay replacement confirmation. JVM tests verify state and local storage, not Compose interactions. Changes are left uncommitted in the current checkout.
