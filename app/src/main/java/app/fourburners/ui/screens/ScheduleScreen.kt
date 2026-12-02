@@ -18,7 +18,8 @@ import app.fourburners.model.*
 import app.fourburners.ui.theme.*
 
 @Composable
-fun ScheduleScreen(session: Session, nowMs: Long, onBack: () -> Unit, showClockTimes: Boolean = false) {
+fun ScheduleScreen(session: Session, nowMs: Long, onBack: () -> Unit, showClockTimes: Boolean = false,
+    onOpenRecipe: (String) -> Unit = {}) {
     val projected = SessionEngine.project(session, nowMs).sortedBy { it.startMs }
     val nowId = SessionEngine.view(session, nowMs).nowStepId
     val gaps = buildList {
@@ -33,7 +34,7 @@ fun ScheduleScreen(session: Session, nowMs: Long, onBack: () -> Unit, showClockT
     Column(Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 56.dp)) { Text("‹ Live") }
         Text("Full schedule", style = MaterialTheme.typography.headlineSmall)
-        session.plan.recipes.forEach { recipe -> Text(recipe.short ?: recipe.name, color = recipeColor(session, recipe.id)) }
+        RecipeChips(session.plan, shortNames = true, onOpenRecipe = onOpenRecipe)
         val shownGaps = mutableSetOf<Long>()
         projected.forEach { ps ->
             gaps.filter { it.endMs <= ps.startMs && it.startMs !in shownGaps }.forEach { gap ->

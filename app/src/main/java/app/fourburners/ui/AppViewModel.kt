@@ -11,6 +11,7 @@ import app.fourburners.model.Status
 import app.fourburners.parse.ParseResult
 import app.fourburners.parse.PlanError
 import app.fourburners.parse.PlanParser
+import app.fourburners.recipe.Amounts
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -23,6 +24,9 @@ sealed interface Screen {
     object Schedule : Screen
     object Done : Screen
     object Debug : Screen
+    object Kitchen : Screen
+    /** One recipe's card over [from]; a card opened from Import shows the previewed plan. */
+    data class Recipe(val recipeId: String, val from: Screen) : Screen
 }
 
 data class UiState(
@@ -34,6 +38,8 @@ data class UiState(
     val confirmReplacement: Boolean = false,
     val receivedText: String = "",
     val showStalePrompt: Boolean = false,
+    /** Servings chosen on cards of a plan that has not started; they become the cook's at Start. */
+    val previewScales: Map<String, Double> = emptyMap(),
 )
 
 class AppViewModel(
@@ -69,10 +75,10 @@ class AppViewModel(
     fun importText(text: String) {
         when (val result = PlanParser.parse(text)) {
             is ParseResult.Ok -> _state.update {
-                it.copy(plan = result.plan, errors = emptyList(), screen = Screen.Import, confirmReplacement = false, receivedText = text)
+                it.copy(plan = result.plan, errors = emptyList(), screen = Screen.Import, confirmReplacement = false, receivedText = text, previewScales = emptyMap())
             }
             is ParseResult.Failed -> _state.update {
-                it.copy(plan = null, errors = result.errors, screen = Screen.Import, confirmReplacement = false, receivedText = text)
+                it.copy(plan = null, errors = result.errors, screen = Screen.Import, confirmReplacement = false, receivedText = text, previewScales = emptyMap())
             }
         }
     }
@@ -80,7 +86,7 @@ class AppViewModel(
     fun cancelImport() {
         tick()
         _state.update {
-            it.copy(plan = null, errors = emptyList(), screen = screenFor(it.session), confirmReplacement = false)
+            it.copy(plan = null, errors = emptyList(), screen = screenFor(it.session), confirmReplacement = false, previewScales = emptyMap())
         }
     }
 
@@ -106,10 +112,11 @@ class AppViewModel(
     private fun startImportedPlan() {
         val plan = _state.value.plan ?: return
         val nowMs = clock()
-        settings?.clearScales()
+        val scales = _state.value.previewScales
+        settings?.update { it.copy(scales = scales) }
         controller.start(plan)
         acceptSession(requireNotNull(controller.session.value), nowMs, resetRoute = true)
-        _state.update { it.copy(plan = null, errors = emptyList(), confirmReplacement = false) }
+        _state.update { it.copy(plan = null, errors = emptyList(), confirmReplacement = false, previewScales = emptyMap()) }
     }
 
     fun done(stepId: String) = act { session, now -> SessionEngine.done(session, stepId, now) }
@@ -132,8 +139,10 @@ class AppViewModel(
                 resetRoute -> screenFor(advanced)
                 previous.screen == Screen.Import -> Screen.Import
                 previous.screen == Screen.Debug -> Screen.Debug
+                previous.screen is Screen.Recipe -> previous.screen
                 finished(advanced) -> Screen.Done
                 previous.screen == Screen.Schedule -> Screen.Schedule
+                previous.screen == Screen.Kitchen -> Screen.Kitchen
                 else -> Screen.Live
             }
             previous.copy(session = advanced, nowMs = nowMs, screen = screen)
@@ -149,6 +158,44 @@ class AppViewModel(
 
     fun navigate(screen: Screen) {
         _state.update { it.copy(screen = screen) }
+    }
+
+    fun openRecipe(recipeId: String) = _state.update { state ->
+        val from = (state.screen as? Screen.Recipe)?.from ?: state.screen
+        val plan = if (from == Screen.Import) state.plan else state.session?.plan
+        if (plan?.recipes?.any { it.id == recipeId } == true) state.copy(screen = Screen.Recipe(recipeId, from)) else state
+    }
+
+    fun closeRecipe() {
+        val card = _state.value.screen as? Screen.Recipe ?: return
+        if (card.from == Screen.Import && _state.value.plan != null) {
+            _state.update { it.copy(screen = Screen.Import) }
+            return
+        }
+        tick()
+        _state.update { state ->
+            val home = screenFor(state.session)
+            state.copy(screen = if (home == Screen.Live && card.from == Screen.Schedule) Screen.Schedule else home)
+        }
+    }
+
+    fun stepServings(recipeId: String, delta: Int) =
+        changeServings(recipeId) { current, base -> Amounts.stepServings(current, base, delta) }
+
+    fun resetServings(recipeId: String) = changeServings(recipeId) { _, base -> base ?: 1.0 }
+
+    /** A value back at the base is removed, so an unscaled card stores nothing. */
+    private fun changeServings(recipeId: String, change: (Double, Double?) -> Double) {
+        val preview = (_state.value.screen as? Screen.Recipe)?.from == Screen.Import
+        val plan = if (preview) _state.value.plan else _state.value.session?.plan
+        val base = (plan?.recipes?.firstOrNull { it.id == recipeId } ?: return).servings
+        val unscaled = base ?: 1.0
+        val edit = { scales: Map<String, Double> ->
+            val next = change(scales[recipeId] ?: unscaled, base)
+            if (next == unscaled) scales - recipeId else scales + (recipeId to next)
+        }
+        if (preview) _state.update { it.copy(previewScales = edit(it.previewScales)) }
+        else settings?.update { it.copy(scales = edit(it.scales)) }
     }
 
     fun keepStaleSession() { _state.update { it.copy(showStalePrompt = false) } }

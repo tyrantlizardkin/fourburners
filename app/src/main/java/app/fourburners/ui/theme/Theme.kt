@@ -33,6 +33,7 @@ val Rose   = Color(0xFFEFA3BF); val RoseTint   = Color(0xFF504851)
 
 // Recipe colours by index
 val RecipeColors = listOf(Coral, Periwinkle, Sage, Orchid)
+val RecipeTints = listOf(CoralTint, PeriwinkleTint, SageTint, OrchidTint)
 
 private val DarkColorPalette = darkColorScheme(
     background = Background,

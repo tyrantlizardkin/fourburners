@@ -31,3 +31,39 @@ The standard Gradle wrapper works with access to the installed SDK and caches. L
 Still requiring device verification: clipboard access; cold/warm sharing; lifecycle pause/resume and activity recreation; replacement dialog dismissal; final summary display/reopen/Close; AtomicFile recovery after interrupted/corrupt writes. Unit tests exercise these state transitions with an injected clock and in-memory repository, not Android storage or UI.
 
 Remaining planned work includes engine tool/ingredient queries, alert logic, background alarms and lock-screen actions, settings and stale-session discard prompts, recipe cards/scaling/grams, Kitchen, volume controls, motion/haptics, branding, and the full acceptance review. Foreground catch-up does not ring alarms with the screen off.
+
+## 2026-12-02 — Milestone 4: reference screens
+
+Recipe card with scaling, grams and progress tracking; Kitchen screen. Tasks 22–24 of the implementation plan. Nothing here was committed: this session was asked not to touch git.
+
+Implemented:
+
+- `recipe/RecipeCard.kt`: one recipe's steps in topological order (ties by planned start), each with the ingredients it uses, plus hands-on and total time and the "Also needed" list.
+- `recipe/Amounts.kt`: fraction formatting, per-unit display rounding when scaled, the servings stepper limits, gram weights from supplied `grams` or a mass unit only, gram rounding, and the row and "Amounts scaled" wording.
+- `engine/ToolChanges.kt`: the next tool state changes from the projection, skipping steps that leave a tool as it already is.
+- Recipe screen (§9.7, §9.8): header, servings stepper with Reset, As written / Grams, collapsible "All ingredients (n)", numbered step rail, "Also needed", notes, grams footnote. During a cook, behind "Track progress": done steps fade with a check, the running step is a tinted "now" card with its remaining time, running timers count down, pending steps show their projected start.
+- Kitchen screen (§9.6): one row per tool with its state, who has it and until when, pool counts, and "Coming up".
+- Entry points: Import chips, the Live overline's recipe name, Full schedule chips. Live shows "Kitchen" only when the plan has tools. Back returns to where the card was opened.
+- Servings are stored per recipe in settings during a cook. Servings chosen on a card opened from the Import preview are held with the preview and become the cook's at Start; Keep or a new shared plan drops them.
+
+Verified on this checkout:
+
+| Check | Result | Method |
+|---|---|---|
+| Debug APK, JVM tests, lint | Passed | `gradlew.bat assembleDebug testDebugUnitTest lintDebug --offline --console=plain`, output in `build/m4-green.txt` |
+| JVM tests | 179 passed; zero failures/errors (141 before this milestone) | Counted from `app/build/test-results/testDebugUnitTest` |
+| §13 "Recipe card, scaling, grams" list | Passed | `RecipeCardTest`, `AmountsTest`; ingredient states were already covered by `EngineQueriesTest` |
+| Kitchen wording and "Coming up" | Passed | `ToolChangesTest`, `KitchenTextTest` |
+| Card and Kitchen routing, servings storage | Passed | `RecipeRoutingTest` with an injected clock, in-memory session store and a temp settings directory |
+| New tests fail without the feature | Confirmed | First run failed to compile on the missing `ToolChanges`, `Amounts`, `recipeCard` (`build/m4-red.txt`) |
+| Pure packages | Passed | `PurityTest` covers `recipe` |
+| Android lint | Zero errors | Same Gradle invocation |
+| Manifest | INTERNET absent | Searched the merged debug manifest |
+| Recipe and Kitchen screens on a device or emulator | Not verified | No emulator system image is installed and `adb devices` listed nothing |
+| Acceptance 9 and 10 on screen | Not verified | Same reason; the data behind both is unit-tested, the layouts are not |
+
+Still requiring a device: every layout on the two new screens (step rail, "now" card, stepper, segmented control, chips wrapping), font scale 1.3, the three-button Live bottom row on a narrow phone, and Back from each entry point.
+
+Left for later milestones as planned: hold-to-repeat on the stepper and hold-to-peek (6), the timer sheet's link to the card and the remaining Adjust switches (5), all motion (6).
+
+Milestone 3 has no note in this file. Its code and tests are present and green, but its device checks (screen-off ringing, lock-screen actions, reboot) are not recorded anywhere as performed.

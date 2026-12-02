@@ -152,14 +152,41 @@ class MainActivity : ComponentActivity() {
                     LaunchedEffect(state.screen) {
                         if (state.screen != Screen.Live) { showAdjust = false; confirmEnd = false }
                     }
-                    BackHandler(enabled = state.screen in listOf(Screen.Import, Screen.Schedule, Screen.Debug)) {
-                        if (state.screen == Screen.Import) viewModel.cancelImport() else {
+                    BackHandler(enabled = state.screen is Screen.Recipe ||
+                        state.screen in listOf(Screen.Import, Screen.Schedule, Screen.Kitchen, Screen.Debug)) {
+                        if (state.screen is Screen.Recipe) viewModel.closeRecipe()
+                        else if (state.screen == Screen.Import) viewModel.cancelImport() else {
                             viewModel.tick()
                             viewModel.navigate(if (state.session?.steps?.values?.all { it.status == Status.DONE } == true) Screen.Done else Screen.Live)
                         }
                     }
                     Box(Modifier.fillMaxSize().padding(innerPadding)) {
-                        when (state.screen) {
+                        when (val screen = state.screen) {
+                            is Screen.Recipe -> {
+                                val preview = screen.from == Screen.Import
+                                val cook = if (preview) null else state.session
+                                (if (preview) state.plan else cook?.plan)?.let { plan ->
+                                    val id = screen.recipeId
+                                    RecipeScreen(plan = plan, recipeId = id, session = cook, clock = clock,
+                                        chosenServings = if (preview) state.previewScales[id] else settings.scales[id],
+                                        gramsMode = settings.gramsMode, trackProgress = settings.trackProgress,
+                                        showClockTimes = settings.showClockTimes,
+                                        backLabel = when {
+                                            preview -> "‹ Plan"
+                                            cook?.steps?.values?.all { it.status == Status.DONE } == true -> "‹ Back"
+                                            screen.from == Screen.Schedule -> "‹ Full schedule"
+                                            else -> "‹ Live"
+                                        },
+                                        onBack = { viewModel.closeRecipe() },
+                                        onStepServings = { viewModel.stepServings(id, it) },
+                                        onResetServings = { viewModel.resetServings(id) },
+                                        onGramsMode = { grams -> app.settings.update { it.copy(gramsMode = grams) } },
+                                        onTrackProgress = { track -> app.settings.update { it.copy(trackProgress = track) } })
+                                }
+                            }
+                            Screen.Kitchen -> state.session?.let {
+                                KitchenScreen(it, clock, settings.showClockTimes, onBack = { viewModel.navigate(Screen.Live) })
+                            }
                             Screen.Empty -> Column(Modifier.fillMaxSize()) {
                                 Box(Modifier.weight(1f)) { EmptyScreen(onPastePlan = { pastePlan() }, onLoadSample = { viewModel.loadSample(this@MainActivity) }) }
                                 if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
@@ -171,17 +198,20 @@ class MainActivity : ComponentActivity() {
                             Screen.Import -> ImportScreen(plan = state.plan, errors = state.errors,
                                 onStartCooking = { viewModel.startCooking() }, onCancel = { viewModel.cancelImport() },
                                 onPasteCorrected = { pastePlan() }, nowMs = clock.value, receivedText = state.receivedText,
-                                showClockTimes = settings.showClockTimes, onToggleClockTimes = toggleClock)
+                                showClockTimes = settings.showClockTimes, onToggleClockTimes = toggleClock,
+                                onOpenRecipe = { viewModel.openRecipe(it) })
                             Screen.Live -> state.session?.let { session ->
                                 LiveScreen(session, 0L, onDone = { viewModel.done(it) },
                                     onStartEarly = { viewModel.startEarly() }, onExtend = { id, sec -> viewModel.extend(id, sec) },
                                     onAcknowledge = { viewModel.acknowledge(it) }, onUndo = { viewModel.undo() },
                                     onViewSchedule = { viewModel.navigate(Screen.Schedule) },
                                     showClockTimes = settings.showClockTimes, onToggleClockTimes = toggleClock,
-                                    onAdjust = { showAdjust = true }, permissionWarning = warning, onAllow = allow, clock = clock)
+                                    onAdjust = { showAdjust = true }, permissionWarning = warning, onAllow = allow, clock = clock,
+                                    onKitchen = { viewModel.navigate(Screen.Kitchen) }, onOpenRecipe = { viewModel.openRecipe(it) })
                             }
                             Screen.Schedule -> state.session?.let {
-                                ScheduleScreen(it, clock.value, onBack = { viewModel.navigate(Screen.Live) }, showClockTimes = settings.showClockTimes)
+                                ScheduleScreen(it, clock.value, onBack = { viewModel.navigate(Screen.Live) }, showClockTimes = settings.showClockTimes,
+                                    onOpenRecipe = { id -> viewModel.openRecipe(id) })
                             }
                             Screen.Done -> state.session?.let { completed -> key(permissionRevision) {
                                 DoneScreen(completed, onClose = { viewModel.onSessionFinished(); RingingService.reconcile(this@MainActivity) },

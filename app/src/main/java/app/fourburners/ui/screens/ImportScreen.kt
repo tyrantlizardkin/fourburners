@@ -22,7 +22,8 @@ import app.fourburners.ui.theme.*
 fun ImportScreen(plan: Plan?, errors: List<PlanError>, onStartCooking: () -> Unit,
     onCancel: () -> Unit, onPasteCorrected: () -> Unit,
     nowMs: Long = System.currentTimeMillis(), receivedText: String = "",
-    showClockTimes: Boolean = false, onToggleClockTimes: () -> Unit = {}) {
+    showClockTimes: Boolean = false, onToggleClockTimes: () -> Unit = {},
+    onOpenRecipe: (String) -> Unit = {}) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (plan != null && errors.isEmpty()) {
             val total = CookingTimes.plannedSec(plan)
@@ -35,12 +36,7 @@ fun ImportScreen(plan: Plan?, errors: List<PlanError>, onStartCooking: () -> Uni
             }
             Text("Start now, ready at ${clockTime(nowMs + total * 1000L)}", color = Aqua)
             Text("${plan.recipes.size} recipes", color = Muted, style = MaterialTheme.typography.labelLarge)
-            plan.recipes.forEachIndexed { index, recipe ->
-                Row(Modifier.fillMaxWidth().background(RecipeColors[index % RecipeColors.size].copy(alpha = .2f), RoundedCornerShape(12.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).background(RecipeColors[index % RecipeColors.size], RoundedCornerShape(8.dp)))
-                    Text(recipe.name, Modifier.padding(start = 8.dp))
-                }
-            }
+            RecipeChips(plan, shortNames = false, onOpenRecipe = onOpenRecipe)
             Surface(shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(8.dp)) {
                     plan.steps.sortedBy { it.plannedStartSec }.forEach { step ->

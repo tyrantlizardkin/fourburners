@@ -29,6 +29,7 @@ fun LiveScreen(
     showClockTimes: Boolean = false, onToggleClockTimes: () -> Unit = {},
     onAdjust: () -> Unit = {}, permissionWarning: String? = null, onAllow: () -> Unit = {},
     clock: State<Long>? = null,
+    onKitchen: () -> Unit = {}, onOpenRecipe: (String) -> Unit = {},
 ) {
     val currentClock = clock ?: rememberUpdatedState(nowMs)
     val view by remember(session, currentClock) { derivedStateOf { SessionEngine.view(session, currentClock.value) } }
@@ -48,13 +49,21 @@ fun LiveScreen(
             val step = session.plan.steps.first { it.id == id }
             InterruptRow(step.title, recipeColor(session, step.recipe), onDone = { onDone(id) })
         }
-        view.nowStepId?.let { id -> NowBlock(session, id, currentClock, showClockTimes, onToggleClockTimes, onDone, onExtend) }
+        view.nowStepId?.let { id -> NowBlock(session, id, currentClock, showClockTimes, onToggleClockTimes, onDone, onExtend, onOpenRecipe) }
         FreeState(session, view, currentClock, showClockTimes, onStartEarly)
         TimersAndThen(session, view, currentClock, showClockTimes)
         UndoBar(session, currentClock, onUndo)
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onAdjust, modifier = Modifier.weight(1f).height(56.dp)) { Text("Adjust") }
-            OutlinedButton(onClick = onViewSchedule, modifier = Modifier.weight(1f).height(56.dp)) { Text("Full schedule") }
+            // Three equal buttons leave little room: tighter padding keeps "Full schedule" on one line.
+            val padding = PaddingValues(horizontal = 8.dp)
+            OutlinedButton(onClick = onAdjust, modifier = Modifier.weight(1f).height(56.dp), contentPadding = padding) { Text("Adjust") }
+            if (session.plan.tools.isNotEmpty()) {
+                OutlinedButton(onClick = onKitchen, modifier = Modifier.weight(1f).height(56.dp), contentPadding = padding) { Text("Kitchen") }
+            }
+            OutlinedButton(onClick = onViewSchedule, modifier = Modifier.weight(1f).height(56.dp), contentPadding = padding) {
+                // Two centred lines rather than a clipped label on a narrow phone or at a large font scale.
+                Text("Full schedule", maxLines = 2, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            }
         }
     }
 }
@@ -110,11 +119,11 @@ internal fun recipeColor(session: Session, recipeId: String?): Color =
     }
 }
 
-@Composable private fun NowBlock(session: Session, id: String, clock: State<Long>, showClockTimes: Boolean, onToggleClockTimes: () -> Unit, onDone: (String) -> Unit, onExtend: (String, Int) -> Unit) {
+@Composable private fun NowBlock(session: Session, id: String, clock: State<Long>, showClockTimes: Boolean, onToggleClockTimes: () -> Unit, onDone: (String) -> Unit, onExtend: (String, Int) -> Unit, onOpenRecipe: (String) -> Unit) {
     val step = session.plan.steps.first { it.id == id }
     val color = recipeColor(session, step.recipe)
     Column(Modifier.fillMaxWidth().background(color, RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)).padding(20.dp)) {
-        Overline(session, step, clock, showClockTimes, onToggleClockTimes)
+        Overline(session, step, clock, showClockTimes, onToggleClockTimes, onOpenRecipe)
         Spacer(Modifier.height(8.dp))
         AutoTitle(step.title)
         step.detail?.let { Text(it, color = Background, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(top = 8.dp)) }
@@ -195,12 +204,19 @@ internal fun recipeColor(session: Session, recipeId: String?): Color =
     }
 }
 
-@Composable private fun Overline(session: Session, step: Step, clock: State<Long>, showClockTimes: Boolean, onToggleClockTimes: () -> Unit) {
+@Composable private fun Overline(session: Session, step: Step, clock: State<Long>, showClockTimes: Boolean, onToggleClockTimes: () -> Unit, onOpenRecipe: (String) -> Unit) {
     val nowMs = clock.value
     val serveAt = SessionEngine.project(session, nowMs).maxOfOrNull { it.endMs } ?: nowMs
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         val recipe = session.plan.recipes.firstOrNull { it.id == step.recipe }
-        Text((recipe?.short ?: recipe?.name ?: "Cooking").uppercase(), color = Background, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+        // The recipe name opens its card; a shared chore has no card to open.
+        Box(Modifier.weight(1f).heightIn(min = 56.dp).then(if (recipe == null) Modifier
+            else Modifier.clickable(onClickLabel = "Open recipe card") { onOpenRecipe(recipe.id) }),
+            contentAlignment = Alignment.CenterStart) {
+            Text((recipe?.short ?: recipe?.name ?: "Cooking").uppercase(), color = Background, style = MaterialTheme.typography.labelMedium)
+        }
+        // §10: at least 10 dp between adjacent Live targets, so a press on the time toggle cannot open the card.
+        Spacer(Modifier.width(10.dp))
         Box(Modifier.clickable(onClick = onToggleClockTimes).heightIn(min = 56.dp).widthIn(min = 56.dp).padding(start = 8.dp),
             contentAlignment = Alignment.Center) {
             Text(if (showClockTimes) "${clockTime(nowMs)} \u00B7 serve ${clockTime(serveAt)}"

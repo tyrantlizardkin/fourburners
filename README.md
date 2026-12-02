@@ -1,6 +1,6 @@
 # Four Burners
 
-A native Android app that runs an imported cooking schedule for multiple dishes, showing the current hands-on step, unattended timers, and upcoming work.
+A native Android app that runs an imported cooking schedule for multiple dishes, showing the current hands-on step, unattended timers that ring like alarms, and upcoming work, with a card for each recipe and a view of what every tool is doing.
 
 ## Overview
 
@@ -11,16 +11,17 @@ Four Burners imports `cookplan` v1 JSON supplied by an AI assistant or another s
 | Area | Status |
 |---|---|
 | **Plan parsing and validation** — extract and validate cookplan JSON within shared text | Implemented with unit tests |
-| **Schedule simulation** — projection, tool capacity, slip, interrupts, extensions, undo | Implemented with unit tests; tool/ingredient queries remain |
-| **Import** — sample, clipboard paste, text share target, replacement confirmation | Implemented; device checks pending |
+| **Schedule simulation** — projection, tool capacity, slip, interrupts, extensions, undo | Implemented with unit tests, including tool and ingredient state queries |
+| **Import** — sample, clipboard paste, text share target, `cookplan://` links, replacement confirmation | Implemented; device checks pending |
 | **Live and full schedule** — foreground countdowns and timer catch-up on resume | Implemented; device checks pending |
 | **Finish summary** — recorded elapsed time versus scheduled duration | Implemented with unit tests; device checks pending |
-| **Session persistence** — atomic JSON save/restore, completed summary retained until Close | Implemented; file recovery checks pending |
-| **Background alarms and lock-screen actions** | Not implemented |
-| **Recipe cards, scaling, grams, Kitchen** | Not implemented |
-| **Volume buttons, Adjust/settings, motion, haptics, branding** | Remaining work |
+| **Session persistence and settings** — atomic JSON save/restore, stale-session prompt, completed summary retained until Close | Implemented with unit tests; device checks pending |
+| **Alerts** — exact alarms, ringing until silenced, notifications with Done/Silence/+1 min, reboot rescheduling | Implemented with unit tests for the logic; device checks pending |
+| **Recipe cards** — ingredients under each step, servings in steps of 0.5, gram weights, progress during a cook | Implemented with unit tests for the data; screen not yet checked on a device |
+| **Kitchen** — each tool's state, who has it and until when, next state changes | Implemented with unit tests for the data; screen not yet checked on a device |
+| **Volume buttons, timer sheet, full Adjust sheet, motion, haptics, branding** | Remaining work |
 
-This is a prototype. Milestones 1 and 2 have not completed their full acceptance checks. Screen-off ringing and reboot alarm recovery are still future work; foreground timer catch-up does not provide background alerts. See [verification notes](docs/milestones.md).
+This is a prototype. Milestones 1 to 4 are implemented, and none has completed its device checks: screen-off ringing, lock-screen actions, reboot recovery and every screen layout still need a phone or emulator. See [verification notes](docs/milestones.md).
 
 ## Tech Stack
 
@@ -35,12 +36,15 @@ This is a prototype. Milestones 1 and 2 have not completed their full acceptance
 
 ```
 app/src/main/java/app/fourburners/
-├── engine/          SessionEngine, Simulator — core scheduling logic
+├── engine/          SessionEngine, Simulator, Alerts, ToolChanges — core scheduling logic
 ├── model/           Plan, Session data classes
 ├── parse/           PlanExtractor, PlanParser, PlanValidator
-├── data/            SessionStore (JSON persistence)
+├── recipe/          RecipeCard, Amounts — card data, scaling, gram weights (pure Kotlin)
+├── format/          Times
+├── alarm/           AlarmScheduler, receivers, RingingService, Notifications
+├── data/            SessionStore, Settings, SessionController
 ├── ui/              AppViewModel + all Compose screens
-│   ├── screens/     EmptyScreen, ImportScreen, LiveScreen, ScheduleScreen, DoneScreen
+│   ├── screens/     Empty, Import, Live, Schedule, Kitchen, Recipe, Done
 │   └── theme/       Dark Material3 theme, recipe colors
 └── MainActivity.kt  Entry point, share-intent handling, screen routing
 
@@ -71,6 +75,14 @@ plans/               Spec, mockups, brand assets, sample plans
 
 Give the sender [these instructions](plans/sender-instructions.txt), then share its text response to Four Burners or copy it and press **Paste plan**. **Load sample** opens the bundled reference plan. Inspect the import preview and press **Start cooking**; replacing an active cook requires **Replace**, while **Keep** returns to the existing cook.
 
+## Recipe cards and Kitchen
+
+- Tap a recipe chip on the import preview or the full schedule, or the recipe name at the top of Live, to open that recipe's card. Back returns to where it was opened.
+- **Serves** steps by half a serving, from 0.5 up to four times the plan's servings. It changes ingredient amounts only; step times and the schedule stay as planned, and the card says so while it is scaled.
+- **Grams** shows a weight where the plan supplied one or the unit is already a mass unit. Other amounts stay as written; the app never estimates a weight from a volume.
+- During a cook, **Track progress** fades finished steps, marks the running one and shows when pending steps are expected to start. The card is read-only.
+- **Kitchen** appears on Live when the plan declares tools.
+
 ## Manual verification still required
 
 - Paste and share the reference plan from another app, with Four Burners both closed and already open.
@@ -78,5 +90,8 @@ Give the sender [these instructions](plans/sender-instructions.txt), then share 
 - Finish the sample; verify the Done summary stays stable, survives reopening, and Close clears it.
 - Share a plan during a cook; verify Keep preserves progress and Replace starts the new plan.
 - Verify activity recreation and recovery from an interrupted or corrupt session file.
-- After the alarm milestone: screen-off ringing, Silence/Done from the lock screen, and reboot recovery.
+- Screen-off ringing, Silence/Done from the lock screen, and reboot recovery.
+- Open each recipe's card from the Import chips, the Live overline and the Full schedule chips; step servings by 0.5, switch to Grams, and check Back returns to where it was opened.
+- Open Kitchen during a cook and compare each tool's state and occupant with the schedule.
+- Check the recipe card, Kitchen and the three-button Live bottom row at system font scale 1.3 on a narrow phone.
 - After the input milestone: drive Live with volume keys without changing device volume.
