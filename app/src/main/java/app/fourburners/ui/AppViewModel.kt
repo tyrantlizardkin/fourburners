@@ -6,10 +6,17 @@ import app.fourburners.data.SessionController
 import app.fourburners.data.Settings
 import app.fourburners.data.SavedMealsRepository
 import app.fourburners.engine.SessionEngine
+import app.fourburners.engine.Alerts
+import app.fourburners.model.Kind
+import app.fourburners.ui.live.VolumeAction
+import app.fourburners.ui.live.VolumeKey
+import app.fourburners.ui.live.onVolume
 import app.fourburners.model.Plan
 import app.fourburners.model.Session
 import app.fourburners.model.Status
 import app.fourburners.model.SavedMeal
+import app.fourburners.model.StepState
+import app.fourburners.parse.PlanValidator
 import java.util.UUID
 import app.fourburners.parse.ParseResult
 import app.fourburners.parse.PlanError
@@ -34,6 +41,8 @@ sealed interface Screen {
     data class Recipe(val recipeId: String, val from: Screen) : Screen
 }
 
+data class TimerSheetState(val stepId: String, val sessionStartedAtMs: Long, val lastInteractionAtMs: Long)
+
 data class UiState(
     val screen: Screen = Screen.Empty,
     val plan: Plan? = null,
@@ -49,6 +58,8 @@ data class UiState(
     val mealError: String? = null,
     val importReturn: Screen? = null,
     val referenceScales: Map<String, Double> = emptyMap(),
+    val volumeHintUntilMs: Long? = null,
+    val timerSheet: TimerSheetState? = null,
 )
 
 class AppViewModel(
@@ -62,6 +73,67 @@ class AppViewModel(
     private val _state = MutableStateFlow(UiState(nowMs = clock()))
     val state: StateFlow<UiState> = _state.asStateFlow()
     val savedMeals: StateFlow<List<SavedMeal>> = archive?.meals ?: MutableStateFlow(emptyList())
+
+    val volumeInputEnabled: Boolean get() = _state.value.let {
+        it.screen == Screen.Live && it.session != null && it.timerSheet == null &&
+            !it.showStalePrompt && !it.confirmReplacement && (settings?.data?.value?.volumeButtons != false)
+    }
+
+    fun volumePress(key: VolumeKey) {
+        tick()
+        if (!volumeInputEnabled) return
+        val session = _state.value.session ?: return
+        val now = clock()
+        // A notification Silence or process restart must preserve the same follow-up priority.
+        val followUp = session.plan.steps.filter { it.kind == Kind.PASSIVE }
+            .sortedByDescending { session.steps.getValue(it.id).acknowledgedAtMs ?: Long.MIN_VALUE }
+            .firstNotNullOfOrNull { timer ->
+                if (session.steps.getValue(timer.id).acknowledgedAtMs == null) null
+                else Alerts.followUp(session.plan, timer.id)?.id?.takeIf { session.steps[it]?.status == Status.RUNNING }
+            }
+        val rings = (Alerts.ringing(session, now) + Alerts.holdWarnings(session, now))
+            .distinctBy { it.stepId }.sortedBy { it.endedAtMs }
+        when (val action = onVolume(key, SessionEngine.view(session, now), rings, followUp)) {
+            is VolumeAction.Silence -> acknowledge(action.stepId)
+            is VolumeAction.Done -> done(action.stepId)
+            is VolumeAction.Extend -> extend(action.stepId, 60)
+            VolumeAction.StartEarly -> startEarly()
+            VolumeAction.None -> Unit
+        }
+    }
+
+    fun onLiveVisible() {
+        if (_state.value.screen != Screen.Live || settings?.data?.value?.volumeButtons == false ||
+            settings?.data?.value?.volumeHintShown == true) return
+        settings?.update { it.copy(volumeHintShown = true) }
+        if (_state.value.volumeHintUntilMs == null) _state.update { it.copy(volumeHintUntilMs = clock() + 6_000L) }
+    }
+
+    fun openTimerSheet(stepId: String) {
+        tick()
+        val state = _state.value
+        val session = state.session ?: return
+        if (state.screen != Screen.Live || session.plan.steps.none { it.id == stepId && it.kind == Kind.PASSIVE } ||
+            session.steps[stepId]?.status != Status.RUNNING) return
+        _state.update { it.copy(timerSheet = TimerSheetState(stepId, session.startedAtMs, clock())) }
+    }
+
+    fun dismissTimerSheet() { _state.update { it.copy(timerSheet = null) } }
+
+    fun adjustTimer(sec: Int) {
+        tick()
+        val sheet = _state.value.timerSheet ?: return
+        _state.update { it.copy(timerSheet = sheet.copy(lastInteractionAtMs = clock())) }
+        extend(sheet.stepId, sec)
+    }
+
+    fun openTimerRecipe() {
+        tick()
+        val sheet = _state.value.timerSheet ?: return
+        val recipe = _state.value.session?.plan?.steps?.firstOrNull { it.id == sheet.stepId }?.recipe ?: return
+        dismissTimerSheet()
+        openRecipe(recipe)
+    }
 
     fun requestCloseCompleted() {
         tick()
@@ -96,6 +168,28 @@ class AppViewModel(
 
     fun openSavedMeals() {
         _state.update { it.copy(screen = Screen.SavedMeals, mealError = archive?.readError) }
+    }
+
+    fun saveImportedMeal() {
+        val current = _state.value
+        val plan = current.plan ?: return
+        if (current.screen != Screen.Import || current.errors.isNotEmpty() ||
+            PlanValidator.validate(plan).isNotEmpty()) return
+        try {
+            val repository = checkNotNull(archive)
+            val snapshot = Session(plan, 0L, plan.steps.associate { it.id to StepState() }, 0)
+            val existing = repository.meals.value.firstOrNull {
+                it.isPlan && it.session == snapshot && it.scales == current.previewScales
+            }
+            val meal = SavedMeal(existing?.id ?: UUID.randomUUID().toString(), mealName(plan), "",
+                existing?.savedAtMs ?: clock(), snapshot, current.previewScales, isPlan = true)
+            repository.save(meal)
+            _state.update { it.copy(screen = Screen.SavedMeal(meal.id), plan = null,
+                errors = emptyList(), previewScales = emptyMap(), referenceScales = meal.scales,
+                receivedText = "", importReturn = null, confirmReplacement = false, mealError = null) }
+        } catch (_: Exception) {
+            _state.update { it.copy(mealError = "Couldn't save this meal. Your plan is still here. Try again.") }
+        }
     }
 
     fun openSavedMeal(id: String) {
@@ -136,6 +230,14 @@ class AppViewModel(
         val session = controller.session.value
         if (session == null) _state.update { it.copy(nowMs = nowMs) }
         else acceptSession(session, nowMs)
+        _state.update { state ->
+            val sheet = state.timerSheet?.takeIf {
+                state.screen == Screen.Live && state.session?.startedAtMs == it.sessionStartedAtMs &&
+                    state.session.steps[it.stepId]?.status == Status.RUNNING &&
+                    nowMs - it.lastInteractionAtMs in 0L..3_999L
+            }
+            state.copy(timerSheet = sheet, volumeHintUntilMs = state.volumeHintUntilMs?.takeIf { nowMs < it })
+        }
     }
 
     fun onSessionFinished() {
@@ -145,6 +247,7 @@ class AppViewModel(
     }
 
     fun importText(text: String) {
+        dismissTimerSheet()
         when (val result = PlanParser.parse(text)) {
             is ParseResult.Ok -> _state.update {
                 it.copy(plan = result.plan, errors = emptyList(), screen = Screen.Import, confirmReplacement = false, receivedText = text, previewScales = emptyMap(), importReturn = null, showSaveMealPrompt = false, mealError = null)
@@ -185,6 +288,7 @@ class AppViewModel(
         val plan = _state.value.plan ?: return
         val nowMs = clock()
         val scales = _state.value.previewScales
+        dismissTimerSheet()
         settings?.update { it.copy(scales = scales) }
         controller.start(plan)
         acceptSession(requireNotNull(controller.session.value), nowMs, resetRoute = true)
@@ -218,7 +322,9 @@ class AppViewModel(
                 previous.screen == Screen.Kitchen -> Screen.Kitchen
                 else -> Screen.Live
             }
-            previous.copy(session = advanced, nowMs = nowMs, screen = screen)
+            previous.copy(session = advanced, nowMs = nowMs, screen = screen,
+                timerSheet = previous.timerSheet?.takeIf { screen == Screen.Live &&
+                    advanced.startedAtMs == it.sessionStartedAtMs && advanced.steps[it.stepId]?.status == Status.RUNNING })
         }
     }
 
@@ -230,7 +336,7 @@ class AppViewModel(
     }
 
     fun navigate(screen: Screen) {
-        _state.update { it.copy(screen = screen) }
+        _state.update { it.copy(screen = screen, timerSheet = null) }
     }
 
     fun openRecipe(recipeId: String) = _state.update { state ->
@@ -240,7 +346,7 @@ class AppViewModel(
             is Screen.SavedMeal -> savedMeals.value.firstOrNull { it.id == from.id }?.session?.plan
             else -> state.session?.plan
         }
-        if (plan?.recipes?.any { it.id == recipeId } == true) state.copy(screen = Screen.Recipe(recipeId, from)) else state
+        if (plan?.recipes?.any { it.id == recipeId } == true) state.copy(screen = Screen.Recipe(recipeId, from), timerSheet = null) else state
     }
 
     fun closeRecipe() {

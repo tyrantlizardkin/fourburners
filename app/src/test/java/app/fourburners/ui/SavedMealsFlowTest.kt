@@ -23,6 +23,85 @@ class SavedMealsFlowTest {
     private fun model(store: MemorySession = MemorySession(completed), archive: SavedMealsRepository = SavedMeals(folder.root)) =
         AppViewModel(SessionController(store, clock = { now }), Settings(folder.root), archive) { now }
 
+    @Test fun `save imported preview before cooking keeps unstarted plan and chosen servings`() {
+        val store = MemorySession(null)
+        val vm = model(store)
+        vm.importText(referenceText())
+        vm.openRecipe("r"); vm.stepServings("r", 1); vm.closeRecipe()
+        val scales = vm.state.value.previewScales
+        vm.saveImportedMeal()
+        val meal = SavedMeals(folder.root).meals.value.single()
+        assertTrue(meal.isPlan)
+        assertEquals(reference(), meal.session.plan)
+        assertEquals(scales, meal.scales)
+        assertEquals(0L, meal.session.startedAtMs)
+        assertEquals(0, meal.session.slipSec)
+        assertNull(meal.session.undo)
+        assertTrue(meal.session.steps.values.all { it == StepState() })
+        assertNull(store.saved)
+        assertTrue(vm.settings!!.data.value.scales.isEmpty())
+        assertEquals(Screen.SavedMeal(meal.id), vm.state.value.screen)
+        vm.tick()
+        assertEquals(Screen.SavedMeal(meal.id), vm.state.value.screen)
+        vm.openRecipe("r"); vm.stepServings("r", 1); vm.closeRecipe()
+        assertEquals(meal, SavedMeals(folder.root).meals.value.single())
+        now = at(10000)
+        vm.cookSavedMeal(meal.id); vm.startCooking()
+        assertEquals(now, store.saved!!.startedAtMs)
+        assertEquals(scales, vm.settings.data.value.scales)
+        assertEquals(meal, SavedMeals(folder.root).meals.value.single())
+        val current = store.saved
+        vm.deleteSavedMeal(meal.id)
+        assertEquals(current, store.saved)
+    }
+
+    @Test fun `save imported plan leaves active cook and settings intact and replay asks replacement`() {
+        now = T0
+        val current = SessionEngine.start(reference(), now)
+        val store = MemorySession(current)
+        val vm = model(store)
+        vm.settings!!.update { it.copy(scales = mapOf("r" to 6.0)) }
+        vm.importText(referenceText()); vm.saveImportedMeal()
+        val meal = SavedMeals(folder.root).meals.value.single()
+        assertEquals(current, store.saved)
+        assertEquals(current, vm.state.value.session)
+        assertEquals(mapOf("r" to 6.0), vm.settings.data.value.scales)
+        vm.cookSavedMeal(meal.id); vm.startCooking()
+        assertTrue(vm.state.value.confirmReplacement)
+        assertEquals(current, store.saved)
+        vm.cancelImport()
+        assertEquals(Screen.SavedMeal(meal.id), vm.state.value.screen)
+    }
+
+    @Test fun `failed imported save retains preview servings active cook and settings`() {
+        now = T0
+        val current = SessionEngine.start(reference(), now)
+        val store = MemorySession(current)
+        val broken = object : SavedMealsRepository {
+            override val meals = MutableStateFlow<List<SavedMeal>>(emptyList())
+            override fun save(meal: SavedMeal) { throw IOException("disk full") }
+            override fun delete(id: String) { throw IOException("disk full") }
+        }
+        val vm = model(store, broken)
+        vm.settings!!.update { it.copy(scales = mapOf("r" to 6.0)) }
+        vm.importText(referenceText())
+        vm.openRecipe("r"); vm.stepServings("r", 1); vm.closeRecipe()
+        val preview = vm.state.value
+        vm.saveImportedMeal()
+        assertEquals(preview.copy(mealError = vm.state.value.mealError), vm.state.value)
+        assertNotNull(vm.state.value.mealError)
+        assertEquals(current, store.saved)
+        assertEquals(mapOf("r" to 6.0), vm.settings.data.value.scales)
+        assertTrue(broken.meals.value.isEmpty())
+    }
+
+    @Test fun `invalid imports and absent previews cannot be saved`() {
+        val vm = model(MemorySession(null))
+        vm.saveImportedMeal()
+        vm.importText("invalid"); vm.saveImportedMeal()
+        assertTrue(SavedMeals(folder.root).meals.value.isEmpty())
+    }
+
     @Test fun `close asks and dismissing retains the completed cook`() {
         val vm = model()
         vm.requestCloseCompleted()

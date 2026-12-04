@@ -1,5 +1,85 @@
 # Verification notes
 
+## 2026-12-03 — Save uncooked imports; pie plan conversion and transfer
+
+User requested converting their Maple Pecan Pie and Pumpkin Pie recipes and placing the plan in the existing Saved meals collection. Added **Save meal** to a valid Import preview. Uncooked entries use a backward-compatible `isPlan` flag and strictly pending step states with no cook timestamps; completed saved meals keep existing validation and history. Uncooked list/detail screens show **Not cooked yet**, planned time and **Cook this meal**. Saving leaves any active cook and settings intact; failures retain the preview. Replay and confirmed deletion use the existing guarded flows.
+
+Created `plans/maple-pecan-and-pumpkin-pies.cookplan.json`: two separate homemade crusts, 48 steps, one oven, 387 minutes including cooling. Retained supplied ingredients, optional variations and doneness cues; approximate gram weights are identified. Pecan bakes first at 350°F, followed by pumpkin's 400°F par-bake, 425°F hot bake and 350°F finishing stage. Oven transitions, handling actions, resting and cooling are explicit. Baking timers lead to human doneness checks; they do not automatically certify food as done. Cooling was explicitly adapted and communicated: counter cooling followed by refrigeration, preserving approximately 3 hours 45 minutes total for pecan and at least 2 hours for pumpkin. The recipe notes link FDA egg-safety guidance and shorten the counter period in hot rooms.
+
+Verification:
+
+- Debug APK, full JVM suite and lint passed: `gradlew.bat assembleDebug testDebugUnitTest lintDebug --offline --console=plain`, `build/pies-saved-meal-verify.txt`. **215 tests, zero failures/errors; lint zero errors, 19 warnings.**
+- Seven new storage/flow tests cover uncooked roundtrip, legacy archive compatibility, rejection of recorded cook fields, preview servings, active-cook/settings preservation, failed-save preservation, replay replacement and deletion isolation. Focused Saved* suite: 21 passed after reproducing missing behavior.
+- `ImportedPiePlanTest` runs the actual parser/validator and engine: all 48 projected start/end times match the plan, no resource/state/single-cook conflicts, and simulation reaches Done at 387 minutes. Ingredient/doneness assertions preserve both crusts and supplied bake targets.
+- Independent read-only review found no actionable issues in the new archive/save flow or schedule.
+- Installed updated debug APK on Pixel 6a, imported the compressed cookplan link, and tapped **Save meal** in the preview. Verified the saved entry's complete plan, pending states, no cook timestamps and no new session/timers. Reopened the app, entered Saved meals and opened the same entry: **Not cooked yet**, both recipe links, **Planned 387 min**, **Cook this meal**. `build/device-m5/pie-transfer-result.json`, `saved-pies-restored.png` and UI XML record the result. The collection initially contained zero saved entries; preservation logic and tests also cover existing entries.
+- Left the requested meal open on the phone. No cooking started. Source and data changes remain uncommitted; `git diff --check` passed.
+
+## 2026-12-03 — Existing brand artwork integration (M6 task 31)
+
+User requested completing branding ahead of the remaining M6 work. Integrated the supplied SVG artwork, preserving its path geometry and colors: transparent lockup on Empty at 190 dp with the drawn lettering and accessible app name; adaptive color launcher icon on Background; monochrome themed-icon layer; centered splash mark on Background. The Activity switches from its launch theme to the dark app theme before creating content. No new runtime dependencies.
+
+Converted the four supplied SVGs with Android tooling's `Svg2Vector` (`sdk-common` 32.5.3); no conversion diagnostics. The adaptive foreground wraps the original art in a 48 dp square within a 108 dp viewport so the stove fits the 66 dp safe circle. The monochrome alpha mask composites the source's light polygon shapes and subtracts its dark cutouts with Java `Area`; it omits the paper background. Source artwork is unchanged. The throwaway conversion/rendering helpers and logs are in ignored `build/`.
+
+| Check | Result | Method |
+|---|---|---|
+| Vector conversion and rendering | Passed | `build/brand-conversion.txt`, `build/brand-render.txt`; Android `Svg2Vector` and `VdPreview` |
+| Match to supplied previews | Passed | Visually compared lockup and mark; rendered lockup composited over Background versus the provided 2× PNG has mean channel error below 0.07/255 and only 0.062% of pixels differing by over 16 levels. Mark: below 0.057/255 and 0.034%. Differences are at anti-aliased edges. `build/brand-preview/comparison.json` |
+| Debug APK, unit tests and lint | Passed | `gradlew.bat assembleDebug testDebugUnitTest lintDebug --offline --console=plain`; `build/brand-verify.txt`; 206 tests, zero failures/errors; lint zero errors, 19 warnings |
+| Pixel 6a installation and home | Passed | Installed with `adb install -r`; confirmed the 190 dp lockup image, accessible name and removal of placeholder title text. `build/device-m5/brand-home.png` and XML |
+| Pixel 6a cold-launch splash | Passed | Captured during a force-stop/cold launch: supplied detailed mark centered on Background. `build/device-m5/brand-launch-1.png` |
+| Adaptive color icon | Passed on device | Inspected Android App info's actual icon rendering: all four burners and stove visible within the circular mask. `build/device-m5/brand-app-info.png` |
+| Monochrome icon | Rendered and inspected locally | Android `VdPreview` rendered the alpha mask correctly; launcher theming toggle was not changed on the user's phone |
+| Independent read-only review | No actionable findings | Reviewed resources, safe-zone scaling, monochrome derivation, manifest and theme reset |
+| Whitespace | Passed | `git diff --check` |
+
+Lint warnings include two large intrinsic vector sizes, the detailed monochrome path length, and a missing-monochrome warning on the v26 icon variant (the API 33 variant supplies the monochrome layer). The missing application icon warning is resolved. API 26–30 launch appearance and themed launcher rendering remain unverified on devices; motion, haptics and hold gestures remain outside this task. Installed the verified build on the connected phone and returned to the app. Changes remain uncommitted alongside M5.
+
+## 2026-12-03 — Milestone 5: kitchen input and clock times
+
+Completed tasks 25–27 against the current checkout, including the partial implementation in `4e3f512`.
+
+Implemented:
+
+- Public Activity `onKeyDown`/`onKeyUp` callbacks forward volume keys to a pure capture/reducer layer and the ViewModel. Both phases are consumed on Live with the setting enabled; repeats do not perform extra actions. Other routes and overlays use normal volume behavior. A fresh down event recovers if a dialog received the previous release.
+- Volume down silences timer rings and hold warnings before completing the running follow-up; this priority survives process restore and notification Silence through persisted acknowledgments. Volume up extends the current step or starts the next early in Free. The existing Undo bar applies to volume Done as well.
+- The hint is first consumed when Live opens with controls enabled, lasts six seconds, and is not consumed by Empty or Import.
+- Timer sheet uses session end times rather than an optimistic local value, so the engine's clamped/refused shortening stays accurate. Four-second dismissal resets after each press. It closes on timer completion, route changes or replacement, and links to the recipe card. Timer sheet implementation is separated from Live.
+- Adjust has all three persisted switches and End session confirmation. Clock labels include Then and the timer sheet, respect the device's 12/24-hour setting, and refresh after system clock/time-zone changes. Countdowns stay `mm:ss`. Live button rows use 10 dp separation.
+
+Verified on this checkout:
+
+| Check | Result | Method |
+|---|---|---|
+| Debug APK, unit tests, Android lint | Passed | `gradlew.bat assembleDebug testDebugUnitTest lintDebug --offline --console=plain`; output in `build/m5-verify.txt` |
+| JVM tests | 206 passed; zero failures/errors (193 before M5) | XML reports in `app/build/test-results/testDebugUnitTest` |
+| M5 regressions | 13 passed | `KitchenInputTest`: key phases/repeats/lost release, setting/route/sheet gating, Silence/follow-up, hold warning, process restore, Free/extension, hint lifetime, shortening/timeouts, recipe navigation, timer completion and replacement |
+| Full reference cook using volume actions | Passed in JVM | Injected clock and real engine/ViewModel; all cooking actions use volume down and reach Done. This does not verify Android hardware dispatch. |
+| Tests detect missing/broken behavior | Confirmed | Missing APIs: `build/m5-red.txt`; restore-priority failure: `build/m5-edge-tests.txt`; lost-release failure: `build/m5-review-red.txt` |
+| Independent read-only review | Finding fixed; follow-up found no further actionable issues | Reviewer identified dialog-lost key release; added reproducer and fresh-down recovery |
+| Whitespace | Passed | `git diff --check` |
+| Device acceptance | Partially verified on Pixel 6a, Android 16 | ADB installation, key injection, UI hierarchy inspection, screenshots and app-local session reads; details below |
+
+### Pixel 6a device pass, 2026-12-03
+
+Installed the debug APK with `adb install -r` on a Pixel 6a running Android 16 (1080 × 2400). The package was initially absent. The device artifacts are local and ignored under `build/device-m5/`; the helpers inject real Android key/touch events and inspect the resulting UI and saved session, rather than calling ViewModel methods directly.
+
+| Check | Result | Evidence |
+|---|---|---|
+| Live volume input | Passed | On the reference sample, volume-up added 60 seconds, `input keyevent --longpress 24` added only another 60 seconds, and volume-down completed `c_on`; `dumpsys audio` stream indices stayed unchanged. `volume-live.json` |
+| Deep-link import and replacement | Passed | Imported the explicitly named five-step device fixture through `cookplan://import`, confirmed Replace and verified the new plan. `fixture-import.json` |
+| Undo and Free | Passed | Volume Done offered Undo and restored the active step; repeating Done reached Free, then volume-up started the next scheduled step early. `fixture-undo-free.json` |
+| Timer adjustment and timeout | Passed | Repeated −1 min clamped at approximately 30 seconds; +1/+5 changed the stored extension by exactly 60/300 seconds. Pressing again kept the sheet open beyond its original timeout; it closed after four seconds without interaction. `fixture-timer-controls.json`, screenshots |
+| Timer recipe navigation | Passed | Opened the linked recipe and returned to Live with Back. `fixture-timer-recipe-routing.json` |
+| Disabled controls and Adjust | Passed | Normal system volume changes occurred while Adjust was open and while the setting was off on Live, without changing cooking steps. Controls were re-enabled afterward. `fixture-volume-gating.json` |
+| Ringing timer → Silence → follow-up Done | Passed | The fixture timer expired during a modal test; the sheet closed, then consecutive volume-down events recorded its acknowledgment and completed its interrupt follow-up while the main active step stayed running. `device-silence-followup.json` |
+| Finish using volume input | Passed for the short fixture | Completed the remaining main step, started the final step early and finished with volume keys; all five steps were DONE and the summary displayed. `device-fixture-completed.json`, `fixture-done.png` |
+| Clock display and large fonts | Passed for representative fixture screens | Visually inspected Live, Kitchen, Full schedule, Recipe, Adjust and Timer sheet at font scale 1.3, including the three-button Live row. Device 12-hour labels appeared on Live/Then, recipe, schedule, Kitchen and timer sheet; countdowns stayed `mm:ss`. `large-font-clock.json`, `large-*.png` |
+| Time-zone broadcast refresh | Passed on Done | Switched America/Phoenix → Etc/UTC: the recorded start label changed from 20:09 to 03:09 without changing session start or step timestamps, then restored America/Phoenix. `timezone-refresh.json`, `done-utc.xml` |
+| Cleanup | Passed | Discarded the test cook through Close/Discard; home shows no cook in progress. Restored system font scale 1.0, 24-hour format, America/Phoenix, and original media speaker volume index 12. No meal was saved. `device-cleanup.json`, `audio-restored.json` |
+
+Remaining device acceptance: the complete unmodified 53-minute reference cook driven by physical buttons; timed first-use hint/recreation; a deliberately lost key release while a modal owns focus; volume fall-through inside a timer sheet before it expires; clock-mode toggles at every entry point and timezone refresh on each running screen; richer three-recipe layouts and narrower devices. The timer-sheet volume check crossed the timer's end and therefore demonstrated its automatic return to Live and ring handling instead of proving volume fall-through while the sheet remained open. Some early automation attempts also crossed the four-second sheet timeout; these are not counted as app failures or successful checks. Earlier milestones' screen-off ringing, lock-screen actions and reboot checks remain outstanding. Milestone 6 motion, haptics, hold gestures and branding remain future work. Changes are left uncommitted for review.
+
 ## 2026-11-29 — Import, live timers, and completion repair
 
 This is a repair pass on the UI skeleton, not completion of Milestones 1 or 2.

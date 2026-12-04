@@ -2,6 +2,7 @@ package app.fourburners.data
 
 import app.fourburners.model.SavedMeal
 import app.fourburners.model.Status
+import app.fourburners.model.StepState
 import app.fourburners.parse.PlanValidator
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,7 +59,10 @@ class SavedMeals(dir: File) : SavedMealsRepository {
         require(meal.id.isNotBlank() && meal.name.isNotBlank())
         require(PlanValidator.validate(session.plan).isEmpty())
         require(session.steps.keys == session.plan.steps.map { it.id }.toSet())
-        require(session.steps.values.all {
+        if (meal.isPlan) {
+            require(session.startedAtMs == 0L && session.slipSec == 0 && session.undo == null)
+            require(session.steps.values.all { it == StepState() })
+        } else require(session.steps.values.all {
             it.status == Status.DONE && it.startedAtMs != null && it.endedAtMs != null &&
                 it.startedAtMs >= session.startedAtMs && it.endedAtMs >= it.startedAtMs
         })

@@ -19,10 +19,12 @@ Four Burners imports `cookplan` v1 JSON supplied by an AI assistant or another s
 | **Alerts** — exact alarms, ringing until silenced, notifications with Done/Silence/+1 min, reboot rescheduling | Implemented with unit tests for the logic; device checks pending |
 | **Recipe cards** — ingredients under each step, servings in steps of 0.5, gram weights, progress during a cook | Implemented with unit tests for the data; screen not yet checked on a device |
 | **Kitchen** — each tool's state, who has it and until when, next state changes | Implemented with unit tests for the data; screen not yet checked on a device |
-| **Saved meals** — explicitly keep completed combinations, notes, servings and recorded timing; reopen recipes or cook again | Implemented with storage and flow tests; device checks pending |
-| **Volume buttons, timer sheet, full Adjust sheet, motion, haptics, branding** | Remaining work |
+| **Saved meals** — keep uncooked plans or completed combinations, servings, notes and recorded cook timing | Implemented with storage/flow tests; saving an uncooked plan and reopening verified on Pixel 6a |
+| **Kitchen input and clock times** — volume buttons, undo bar, timer sheet, Adjust switches and time labels | Implemented; JVM tests and Pixel 6a smoke checks passed; full reference-cook acceptance pending |
+| **Branding** — supplied logo, adaptive launcher icon, themed-icon layer and splash mark | Implemented; home, splash and color icon checked on Pixel 6a |
+| **Motion, haptics, hold gestures** | Remaining work (Milestone 6) |
 
-This is a prototype. Milestones 1 to 4 are implemented, and none has completed its device checks: screen-off ringing, lock-screen actions, reboot recovery and every screen layout still need a phone or emulator. See [verification notes](docs/milestones.md).
+This is a prototype. Milestones 1 to 5 are implemented. M5 smoke checks passed on a Pixel 6a running Android 16, including volume input, timer adjustments, Undo, clock formats, timezone refresh and representative layouts at font scale 1.3. Full reference-cook acceptance, screen-off ringing, lock-screen actions and reboot recovery remain open. See [verification notes](docs/milestones.md).
 
 ## Tech Stack
 
@@ -85,15 +87,27 @@ Give the sender [these instructions](plans/sender-instructions.txt), then share 
 - **Kitchen** appears on Live when the plan declares tools.
 - Completed cooks keep their recipe links on Done. Recipe cards include the step's detail text where supplied.
 
+## Kitchen controls
+
+- On Live, **volume down** silences a ringing timer first; the next press completes its running follow-up. Otherwise it completes the current step. **Volume up** adds one minute to the current step, or starts the next step early during Free. Holding a key does not repeat actions.
+- **Use volume buttons** in Adjust turns this off. Other screens and sheets retain normal volume behavior. A first-use hint appears for six seconds.
+- Every Done on Live offers **Undo** for up to 30 seconds, subject to the engine's timer safety checks.
+- Tap a running timer for **−1 min**, **+1 min**, **+5 min**, its accepted end time and a recipe link. Shortening preserves at least 30 seconds remaining. The sheet closes four seconds after opening or its last adjustment, and closes when its timer ends or the route changes.
+- **Show clock times** switches projected labels across Live, Then, Full schedule, Kitchen, Import, recipe cards and Done. Timer countdowns remain `mm:ss`. Adjust also exposes **Reduce motion**, whose animations arrive in Milestone 6.
+
 ## Saved meals
+
+On a valid import preview, **Save meal** keeps the plan and chosen servings without starting any cooking timers. It appears in the existing **Saved meals** collection as **Not cooked yet**, with planned duration and recipe cards. **Cook this meal** returns to a fresh preview; replacing an active cook still requires confirmation. Uncooked plans have no recorded cooking times.
 
 On Done, **Close** asks **Keep this meal?** Choose **Save meal** to keep the recipes, chosen servings and recorded cook times, with an optional name and note; choose **Discard** to clear the cook. Back dismisses the prompt and leaves the completed cook open. Nothing is saved automatically, and ending an unfinished cook uses the existing End session flow.
 
-Open **Saved meals** from the home screen, Done, or Live's Adjust sheet. Each saved meal shows its date, actual versus planned duration, servings, note and recipe cards. **Cook again** opens a fresh plan preview with the original schedule and saved servings. Starting it resets all step states and timestamps; replacing a current cook still requires confirmation. Deleting a saved meal requires confirmation and leaves any current cook untouched.
+Open **Saved meals** from the home screen, Done, or Live's Adjust sheet. A completed meal shows its date, actual versus planned duration, servings, note and recipe cards. **Cook again** opens a fresh plan preview with the original schedule and saved servings. Starting it resets all step states and timestamps; replacing a current cook still requires confirmation. Deleting a saved meal or uncooked plan requires confirmation and leaves any current cook untouched.
 
 Saved meals stay on this device independently of the current session. Display changes on an archived recipe card do not edit the saved cook. If saving fails, the completed cook stays open for retry.
 
-## Manual verification still required
+## Device verification checklist
+
+The M5 smoke checks recorded in [verification notes](docs/milestones.md) have been performed on a Pixel 6a. The list below also covers broader acceptance and earlier milestones; those checks are not all complete.
 
 - Paste and share the reference plan from another app, with Four Burners both closed and already open.
 - Confirm countdowns update, then background and resume the app after a timer ends.
@@ -105,4 +119,5 @@ Saved meals stay on this device independently of the current session. Display ch
 - Open each recipe's card from the Import chips, the Live overline and the Full schedule chips; step servings by 0.5, switch to Grams, and check Back returns to where it was opened.
 - Open Kitchen during a cook and compare each tool's state and occupant with the schedule.
 - Check the recipe card, Kitchen and the three-button Live bottom row at system font scale 1.3 on a narrow phone.
-- After the input milestone: drive Live with volume keys without changing device volume.
+- Drive Live with volume keys without changing device volume; check Silence then follow-up Done, repeats, Free, the setting off, and normal volume behavior in Adjust, timer sheets and other screens. Release a held key while a sheet is open, then dismiss it and verify the next press works.
+- Check the first-use hint lasts six seconds, timer adjustments reflect the engine's 30-second minimum, the four-second sheet timeout resets after each press, and the recipe link returns to Live. Toggle clock mode and the device's 12/24-hour setting and time zone; countdowns should remain unchanged.

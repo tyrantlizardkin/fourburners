@@ -9,13 +9,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -37,7 +30,7 @@ fun LiveScreen(
     onAdjust: () -> Unit = {}, permissionWarning: String? = null, onAllow: () -> Unit = {},
     clock: State<Long>? = null,
     onKitchen: () -> Unit = {}, onOpenRecipe: (String) -> Unit = {},
-    showVolumeHint: Boolean = false,
+    volumeHintUntilMs: Long? = null,
     onTimerRowTap: (String) -> Unit = {},
 ) {
     val currentClock = clock ?: rememberUpdatedState(nowMs)
@@ -47,31 +40,11 @@ fun LiveScreen(
     } }
     val ringFollowUps = ringSteps.value.mapNotNull { it.followUpId }.toSet()
 
-    // Volume hint: show for 6 seconds on first Live open
-    LaunchedEffect(showVolumeHint) {
-        if (showVolumeHint) delay(6000L)
-    }
-
     Column(
         Modifier
             .fillMaxSize()
             .background(Background)
-            .verticalScroll(rememberScrollState())
-            .onPreviewKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp) {
-                    when (event.key) {
-                        Key.VolumeDown -> {
-                            onVolumeDown(session, view.value, currentClock, onDone, onAcknowledge, onStartEarly)
-                            true
-                        }
-                        Key.VolumeUp -> {
-                            onVolumeUp(session, view.value, currentClock, onExtend, onStartEarly)
-                            true
-                        }
-                        else -> false
-                    }
-                } else false
-            },
+            .verticalScroll(rememberScrollState()),
     ) {
         permissionWarning?.let {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -79,7 +52,7 @@ fun LiveScreen(
                 TextButton(onClick = onAllow, modifier = Modifier.heightIn(min = 56.dp)) { Text("Allow") }
             }
         }
-        if (showVolumeHint) {
+        if (volumeHintUntilMs != null && currentClock.value < volumeHintUntilMs) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
                 shape = RoundedCornerShape(8.dp),
@@ -87,7 +60,7 @@ fun LiveScreen(
             ) {
                 Column(Modifier.padding(12.dp)) {
                     Text("Volume controls", style = MaterialTheme.typography.titleMedium)
-                    Text("Volume down = step done. Volume up = +1 min.", style = MaterialTheme.typography.bodySmall, color = Muted)
+                    Text("Volume down marks a step done. Volume up adds a minute.", style = MaterialTheme.typography.bodySmall, color = Muted)
                 }
             }
         }
@@ -100,7 +73,7 @@ fun LiveScreen(
         FreeState(session, view.value, currentClock, showClockTimes, onStartEarly)
         TimersAndThen(session, view.value, currentClock, showClockTimes, onTimerRowTap)
         UndoBar(session, currentClock, onUndo)
-        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // Three equal buttons leave little room: tighter padding keeps "Full schedule" on one line.
             val padding = PaddingValues(horizontal = 8.dp)
             OutlinedButton(onClick = onAdjust, modifier = Modifier.weight(1f).height(56.dp), contentPadding = padding) { Text("Adjust") }
@@ -139,7 +112,7 @@ fun LiveScreen(
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).border(if (pulse) 3.dp else 1.5.dp, color, RoundedCornerShape(14.dp)).background(color.copy(alpha = .15f), RoundedCornerShape(14.dp)).padding(12.dp)) {
         Text(title, fontSize = 19.sp, fontWeight = FontWeight.Medium)
         hold?.let { Text(it, color = Amber) }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             onSilence?.let { OutlinedButton(onClick = it, modifier = Modifier.height(64.dp)) { Text("Silence") } }
             onDone?.let { Button(onClick = it, modifier = Modifier.height(64.dp)) { Text("Done") } }
         }
@@ -165,7 +138,6 @@ internal fun recipeColor(session: Session, recipeId: String?): Color =
         )
     }
 }
-
 @Composable private fun NowBlock(session: Session, id: String, clock: State<Long>, showClockTimes: Boolean, onToggleClockTimes: () -> Unit, onDone: (String) -> Unit, onExtend: (String, Int) -> Unit, onOpenRecipe: (String) -> Unit) {
     val step = session.plan.steps.first { it.id == id }
     val color = recipeColor(session, step.recipe)
@@ -233,18 +205,20 @@ internal fun recipeColor(session: Session, recipeId: String?): Color =
                 TimerProgress(requireNotNull(state.startedAtMs), end, clock, color)
             }
         }
-        ThenSection(session, clock)
+        ThenSection(session, clock, showClockTimes)
     }
 }
 
-@Composable private fun ThenSection(session: Session, clock: State<Long>) {
+@Composable private fun ThenSection(session: Session, clock: State<Long>, showClockTimes: Boolean) {
     val nowMs = clock.value
     val then = Then.items(session, nowMs).take(2)
     if (then.isNotEmpty()) {
         Text("THEN", color = Muted, style = MaterialTheme.typography.labelMedium)
         then.forEachIndexed { index, item ->
             val title = item.stepId?.let { id -> session.plan.steps.first { it.id == id }.title } ?: "Free for ${Times.duration(item.freeSec)}"
-            Text(title, fontSize = if (index == 0) 20.sp else 16.sp, color = if (index == 0) Foreground else Muted)
+            val time = if (showClockTimes) clockTime(item.startMs)
+                else Times.offset(((item.startMs - session.startedAtMs) / 1000L).toInt())
+            Text("$time · $title", fontSize = if (index == 0) 20.sp else 16.sp, color = if (index == 0) Foreground else Muted)
         }
     }
 }
@@ -282,99 +256,4 @@ internal fun recipeColor(session: Session, recipeId: String?): Color =
 @Composable private fun TimerProgress(start: Long, end: Long, clock: State<Long>, color: Color) {
     val progress = if (end <= start) 1f else ((clock.value - start).toFloat() / (end - start)).coerceIn(0f, 1f)
     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(8.dp), color = color, trackColor = Background)
-}
-
-/** Volume down: Done on current step, or silence first ringing, or Start next early in Free state. */
-private fun onVolumeDown(session: Session, view: LiveState, clock: State<Long>,
-    onDone: (String) -> Unit, onAcknowledge: (String) -> Unit, onStartEarly: () -> Unit) {
-    val nowMs = clock.value
-    // If something is ringing, silence it first
-    val ringSteps = Alerts.ringing(session, nowMs)
-    if (ringSteps.isNotEmpty()) {
-        onAcknowledge(ringSteps.first().stepId)
-        return
-    }
-    // If there's a running step, mark it done
-    view.nowStepId?.let { id ->
-        val step = session.plan.steps.first { it.id == id }
-        if (step.kind == Kind.ACTIVE) {
-            onDone(id)
-            return
-        }
-    }
-    // Free state: nothing to do with volume down
-}
-
-/** Volume up: +1 min on current step, or Start next early in Free state. */
-private fun onVolumeUp(session: Session, view: LiveState, clock: State<Long>,
-    onExtend: (String, Int) -> Unit, onStartEarly: () -> Unit) {
-    val nowMs = clock.value
-    // If there's a running step, add 1 minute
-    view.nowStepId?.let { id ->
-        val step = session.plan.steps.first { it.id == id }
-        if (step.kind == Kind.ACTIVE) {
-            onExtend(id, 60)
-            return
-        }
-    }
-    // Free state: Start next early
-    if (view.nowStepId == null && !view.finished) {
-        onStartEarly()
-    }
-}
-
-/** Timer sheet bottom sheet — −1 min, +1 min, +5 min with new end time display. */
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-fun TimerSheet(
-    stepId: String,
-    stepTitle: String,
-    timerLabel: String?,
-    startMs: Long,
-    endMs: Long,
-    showClockTimes: Boolean,
-    onExtend: (String, Int) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val nowMs = remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var newEndMs by remember { mutableLongStateOf(endMs) }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(200L)
-            nowMs.longValue = System.currentTimeMillis()
-        }
-    }
-
-    val remainingSec = ((newEndMs - nowMs.longValue) / 1000L).toInt()
-    val currentEndTimeStr = if (showClockTimes) {
-        Times.clock(newEndMs)
-    } else {
-        val remaining = ((newEndMs - nowMs.longValue) / 1000L).toInt().coerceAtLeast(0)
-        Times.countdown(remaining)
-    }
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("${stepTitle.ifBlank { timerLabel ?: "Timer" }}", style = MaterialTheme.typography.headlineSmall)
-            Text("Ends at $currentEndTimeStr", style = MaterialTheme.typography.bodyLarge, color = Muted)
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = { newEndMs -= 60_000L; onExtend(stepId, -60) },
-                    modifier = Modifier.weight(1f).height(72.dp),
-                ) { Text("-1 min", fontSize = 20.sp) }
-                Button(
-                    onClick = { newEndMs += 60_000L; onExtend(stepId, 60) },
-                    modifier = Modifier.weight(1f).height(72.dp),
-                ) { Text("+1 min", fontSize = 20.sp) }
-                Button(
-                    onClick = { newEndMs += 300_000L; onExtend(stepId, 300) },
-                    modifier = Modifier.weight(1f).height(72.dp),
-                ) { Text("+5 min", fontSize = 20.sp) }
-            }
-
-            Spacer(Modifier.height(24.dp))
-        }
-    }
 }

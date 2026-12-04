@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.FourBurners" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/brand_background</item>
+        <item name="android:statusBarColor">@color/brand_background</item>
+        <item name="android:navigationBarColor">@color/brand_background</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="Theme.FourBurners.Launch" parent="Theme.FourBurners">
+        <item name="android:windowBackground">@drawable/brand_launch_background</item>
+    </style>
+</resources>

@@ -499,6 +499,8 @@ Finish time as an overline in Aqua, "Everything is ready." in the display font a
 
 ### 9.11 Saved meals
 
+User-approved addition, 2026-12-03: the existing collection also accepts uncooked imports via **Save meal** on Import. Preserve the plan and preview servings without starting a session or recording cook timestamps. Show **Not cooked yet**, planned duration and **Cook this meal**, which opens the existing fresh-preview/replacement flow. Completed entries keep their historical timing and **Cook again**. Both entry types retain recipe links and confirmed deletion. Failed saves preserve the preview and current cook; existing archives remain compatible.
+
 User-approved addition, 2026-12-02: keep only explicitly saved completed combinations. No automatic history.
 
 - Reachable from Empty, Done, and Live's Adjust sheet. List newest saves first, showing name, recipes, cooked date and actual duration.

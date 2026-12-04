@@ -23,7 +23,7 @@ fun ImportScreen(plan: Plan?, errors: List<PlanError>, onStartCooking: () -> Uni
     onCancel: () -> Unit, onPasteCorrected: () -> Unit,
     nowMs: Long = System.currentTimeMillis(), receivedText: String = "",
     showClockTimes: Boolean = false, onToggleClockTimes: () -> Unit = {},
-    onOpenRecipe: (String) -> Unit = {}) {
+    onOpenRecipe: (String) -> Unit = {}, onSaveMeal: () -> Unit = {}, mealError: String? = null) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (plan != null && errors.isEmpty()) {
             val total = CookingTimes.plannedSec(plan)
@@ -58,6 +58,8 @@ fun ImportScreen(plan: Plan?, errors: List<PlanError>, onStartCooking: () -> Uni
                 OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("Cancel") }
                 Button(onClick = onStartCooking, modifier = Modifier.weight(2f).heightIn(min = 56.dp)) { Text("Start cooking") }
             }
+            mealError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            OutlinedButton(onClick = onSaveMeal, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Save meal") }
         } else {
             Text("Plan not loaded", color = Rose, style = MaterialTheme.typography.labelLarge)
             Text(errors.firstOrNull()?.message ?: "No cook plan was found.", style = MaterialTheme.typography.headlineSmall, color = Rose)

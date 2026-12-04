@@ -1,0 +1,1459 @@
+{
+  "cookplan": 1,
+  "title": "Maple Pecan & Pumpkin Pies — two homemade crusts",
+  "tools": [
+    {
+      "id": "oven",
+      "name": "Oven (one pie at a time)",
+      "initial": "off"
+    },
+    {
+      "id": "pecan_tin",
+      "name": "9-inch pecan pie tin"
+    },
+    {
+      "id": "pumpkin_tin",
+      "name": "9-inch pumpkin pie tin"
+    },
+    {
+      "id": "bowl",
+      "name": "Large mixing bowl"
+    },
+    {
+      "id": "whisk",
+      "name": "Whisk"
+    },
+    {
+      "id": "counter",
+      "name": "Rolling surface"
+    },
+    {
+      "id": "pin",
+      "name": "Rolling pin"
+    },
+    {
+      "id": "pan",
+      "name": "Small butter saucepan"
+    },
+    {
+      "id": "burners",
+      "name": "Burners",
+      "count": 2
+    },
+    {
+      "id": "weights",
+      "name": "Pie weights or dried beans/rice"
+    },
+    {
+      "id": "thermometer",
+      "name": "Food thermometer"
+    }
+  ],
+  "recipes": [
+    {
+      "id": "pecan",
+      "name": "Maple Pecan Pie",
+      "short": "Pecan",
+      "servings": 8,
+      "ingredients": [
+        {
+          "id": "flour",
+          "name": "All-purpose flour (crust)",
+          "amount": 1.25,
+          "unit": "cups",
+          "grams": 150,
+          "note": "Approximate weight; original measure is 1 1/4 cups. Extra flour for rolling as needed."
+        },
+        {
+          "id": "crust_butter",
+          "name": "Cold butter, cubed (crust)",
+          "amount": 8,
+          "unit": "tbsp",
+          "grams": 113
+        },
+        {
+          "id": "crust_salt",
+          "name": "Salt (crust)",
+          "amount": 0.5,
+          "unit": "tsp",
+          "note": "Salt type unspecified; measure as written."
+        },
+        {
+          "id": "crust_sugar",
+          "name": "Sugar (crust)",
+          "amount": 1.5,
+          "unit": "tsp",
+          "grams": 6
+        },
+        {
+          "id": "water",
+          "name": "Ice water",
+          "amount": 4,
+          "unit": "tbsp",
+          "grams": 59,
+          "note": "Add gradually; stop when the dough holds together."
+        },
+        {
+          "id": "corn_syrup",
+          "name": "Light corn syrup",
+          "amount": 0.5,
+          "unit": "cup",
+          "note": "Original recipe uses equal volumes corn and maple syrup."
+        },
+        {
+          "id": "maple_syrup",
+          "name": "Maple syrup",
+          "amount": 0.5,
+          "unit": "cup",
+          "grams": 158
+        },
+        {
+          "id": "eggs",
+          "name": "Large eggs",
+          "amount": 3,
+          "grams": 150,
+          "note": "Approximate weight without shells."
+        },
+        {
+          "id": "sugar",
+          "name": "Sugar (filling)",
+          "amount": 1,
+          "unit": "cup",
+          "grams": 200
+        },
+        {
+          "id": "butter",
+          "name": "Butter (filling)",
+          "amount": 2,
+          "unit": "tbsp",
+          "grams": 28
+        },
+        {
+          "id": "vanilla",
+          "name": "Vanilla extract",
+          "amount": 1,
+          "unit": "tsp"
+        },
+        {
+          "id": "salt",
+          "name": "Salt (filling)",
+          "amount": 0.25,
+          "unit": "tsp"
+        },
+        {
+          "id": "pecans",
+          "name": "Pecans",
+          "amount": 1.5,
+          "unit": "cups",
+          "note": "Form unspecified; measure as written rather than estimating a weight."
+        }
+      ],
+      "notes": "One 9-inch pie; displayed servings assume 8 slices. Ingredient amounts and doneness targets are from the supplied recipe. Gram weights are approximate where provided; omitted where density, form or salt type is unclear. One cook, one oven and two separate pie tins. Baking times are check windows, not proof of doneness. Do not mark a doneness check Done or remove a pie until its stated cues are met; if not ready, leave the step running and add time/recheck. Oven transitions assume about 20 minutes initially, 15 minutes to 400°F, 5 minutes to 425°F and 5 minutes after lowering to 350°F; confirm actual temperature before loading. Cooling adaptation: refrigerate egg pies within 2 hours (within 1 hour if the room is above 90°F/32°C). Counter-cooling timers assume a room below 90°F; shorten to 45 minutes in hotter conditions. Keep refrigerated after cooling. Safety source: https://www.fda.gov/food/buy-store-serve-safe-food/what-you-need-know-about-egg-safety Filling: 1/2 cup maple syrup plus 1/2 cup light corn syrup. For more maple flavor, the original optional variation is 2/3 cup maple to 1/3 cup corn syrup. Bake on lower rack at 350°F: first 35 minutes, then tent once brown and continue 20–35 minutes (55–70 minutes total). Edges puffed/set, center slight jiggle, 200°F in the middle. Original recipe calls for 3–4 hours cooling; this schedule allows about 3 hours 45 minutes, split between counter and refrigerator."
+    },
+    {
+      "id": "pumpkin",
+      "name": "Pumpkin Pie",
+      "short": "Pumpkin",
+      "servings": 8,
+      "ingredients": [
+        {
+          "id": "flour",
+          "name": "All-purpose flour (crust)",
+          "amount": 1.25,
+          "unit": "cups",
+          "grams": 150,
+          "note": "Approximate weight; original measure is 1 1/4 cups. Extra flour for rolling as needed."
+        },
+        {
+          "id": "crust_butter",
+          "name": "Cold butter, cubed (crust)",
+          "amount": 8,
+          "unit": "tbsp",
+          "grams": 113
+        },
+        {
+          "id": "crust_salt",
+          "name": "Salt (crust)",
+          "amount": 0.5,
+          "unit": "tsp",
+          "note": "Salt type unspecified; measure as written."
+        },
+        {
+          "id": "crust_sugar",
+          "name": "Sugar (crust)",
+          "amount": 1.5,
+          "unit": "tsp",
+          "grams": 6
+        },
+        {
+          "id": "water",
+          "name": "Ice water",
+          "amount": 4,
+          "unit": "tbsp",
+          "grams": 59,
+          "note": "Add gradually; stop when the dough holds together."
+        },
+        {
+          "id": "pumpkin",
+          "name": "Pumpkin puree",
+          "amount": 15,
+          "unit": "oz"
+        },
+        {
+          "id": "milk",
+          "name": "Evaporated milk",
+          "amount": 12,
+          "unit": "fl oz",
+          "note": "Fluid ounces, not a weight."
+        },
+        {
+          "id": "eggs",
+          "name": "Large eggs",
+          "amount": 2,
+          "grams": 100,
+          "note": "Approximate weight without shells."
+        },
+        {
+          "id": "sugar",
+          "name": "Sugar (filling)",
+          "amount": 0.75,
+          "unit": "cup",
+          "grams": 150
+        },
+        {
+          "id": "cinnamon",
+          "name": "Ground cinnamon",
+          "amount": 1,
+          "unit": "tsp"
+        },
+        {
+          "id": "ginger",
+          "name": "Ground ginger",
+          "amount": 0.5,
+          "unit": "tsp"
+        },
+        {
+          "id": "cloves",
+          "name": "Ground cloves",
+          "amount": 0.25,
+          "unit": "tsp"
+        },
+        {
+          "id": "nutmeg",
+          "name": "Ground nutmeg",
+          "amount": 0.25,
+          "unit": "tsp"
+        },
+        {
+          "id": "cardamom",
+          "name": "Ground cardamom",
+          "amount": 0.125,
+          "unit": "tsp"
+        },
+        {
+          "id": "salt",
+          "name": "Salt (filling)",
+          "amount": 0.5,
+          "unit": "tsp"
+        },
+        {
+          "id": "vinegar",
+          "name": "Apple cider vinegar",
+          "amount": 0.5,
+          "unit": "tsp",
+          "note": "Optional addition to ice water; omitted from the base recipe."
+        },
+        {
+          "id": "crystallized_ginger",
+          "name": "Finely chopped crystallized ginger",
+          "amount": 2,
+          "unit": "tbsp",
+          "note": "Optional: stir into filling or scatter over the baked pie; omitted from the base recipe."
+        }
+      ],
+      "notes": "One 9-inch pie; displayed servings assume 8 slices. Ingredient amounts and doneness targets are from the supplied recipe. Gram weights are approximate where provided; omitted where density, form or salt type is unclear. One cook, one oven and two separate pie tins. Baking times are check windows, not proof of doneness. Do not mark a doneness check Done or remove a pie until its stated cues are met; if not ready, leave the step running and add time/recheck. Oven transitions assume about 20 minutes initially, 15 minutes to 400°F, 5 minutes to 425°F and 5 minutes after lowering to 350°F; confirm actual temperature before loading. Cooling adaptation: refrigerate egg pies within 2 hours (within 1 hour if the room is above 90°F/32°C). Counter-cooling timers assume a room below 90°F; shorten to 45 minutes in hotter conditions. Keep refrigerated after cooling. Safety source: https://www.fda.gov/food/buy-store-serve-safe-food/what-you-need-know-about-egg-safety Use pumpkin puree, not sweetened pie filling. Par-bake weighted crust at 400°F for 15 minutes. Fill warm crust, bake 425°F for 15 minutes, then lower to 350°F for 40–50 minutes including the oven cooling transition. Shield the crust edge if darkening. Outer ring set, center 2–3 inches still jiggles, about 175°F in the middle. Cool at least 2 hours total, then keep refrigerated. Optional: 1/2 tsp apple cider vinegar in ice water; 2 tbsp finely chopped crystallized ginger in the filling or on top."
+    }
+  ],
+  "steps": [
+    {
+      "id": "p_dough",
+      "recipe": "pecan",
+      "kind": "active",
+      "title": "Make and refrigerate the pecan crust dough",
+      "detail": "Mix 1 1/4 cups flour, 1/2 tsp salt and 1 1/2 tsp sugar. Cut in 8 tbsp cold cubed butter to pea-sized pieces. Add up to 4 tbsp ice water gradually, stopping when dough just holds together. Form a disc, wrap and put in the refrigerator.",
+      "duration_sec": 720,
+      "planned_start_sec": 0,
+      "after": [],
+      "uses": [
+        "flour",
+        "crust_salt",
+        "crust_sugar",
+        "crust_butter",
+        "water"
+      ],
+      "tools": [
+        {
+          "id": "bowl",
+          "needs": "clean",
+          "leaves": "dough residue"
+        }
+      ]
+    },
+    {
+      "id": "p_chill",
+      "recipe": "pecan",
+      "kind": "passive",
+      "title": "Chill pecan dough for 1 hour",
+      "detail": "Leave wrapped in the refrigerator until ready to roll.",
+      "duration_sec": 3600,
+      "planned_start_sec": 720,
+      "after": [
+        "p_dough"
+      ],
+      "uses": [],
+      "tools": [],
+      "timer_label": "pecan dough chill",
+      "max_hold_sec": 7200
+    },
+    {
+      "id": "wash_dough_bowl",
+      "recipe": null,
+      "kind": "active",
+      "title": "Wash the bowl for the second dough",
+      "detail": "Wash and dry the mixing bowl; the two crusts remain separate.",
+      "duration_sec": 120,
+      "planned_start_sec": 720,
+      "after": [
+        "p_dough"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "bowl",
+          "needs": "dough residue",
+          "leaves": "clean"
+        }
+      ]
+    },
+    {
+      "id": "u_dough",
+      "recipe": "pumpkin",
+      "kind": "active",
+      "title": "Make and refrigerate the pumpkin crust dough",
+      "detail": "Mix 1 1/4 cups flour, 1/2 tsp salt and 1 1/2 tsp sugar. Cut in 8 tbsp cold cubed butter to pea-sized pieces. Add up to 4 tbsp ice water gradually, stopping when dough just holds together. Form a disc, wrap and put in the refrigerator. Optional: add 1/2 tsp cider vinegar to the ice water.",
+      "duration_sec": 720,
+      "planned_start_sec": 840,
+      "after": [
+        "wash_dough_bowl"
+      ],
+      "uses": [
+        "flour",
+        "crust_salt",
+        "crust_sugar",
+        "crust_butter",
+        "water"
+      ],
+      "tools": [
+        {
+          "id": "bowl",
+          "needs": "clean",
+          "leaves": "dough residue"
+        }
+      ]
+    },
+    {
+      "id": "u_chill",
+      "recipe": "pumpkin",
+      "kind": "passive",
+      "title": "Chill pumpkin dough for 1 hour",
+      "detail": "",
+      "duration_sec": 3600,
+      "planned_start_sec": 1560,
+      "after": [
+        "u_dough"
+      ],
+      "uses": [],
+      "tools": [],
+      "timer_label": "pumpkin dough chill",
+      "max_hold_sec": 7200
+    },
+    {
+      "id": "wash_bowl_for_filling",
+      "recipe": null,
+      "kind": "active",
+      "title": "Wash the bowl for fillings",
+      "detail": "Wash and dry the bowl; set it aside clean.",
+      "duration_sec": 120,
+      "planned_start_sec": 1560,
+      "after": [
+        "u_dough"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "bowl",
+          "needs": "dough residue",
+          "leaves": "clean"
+        }
+      ]
+    },
+    {
+      "id": "oven_on",
+      "recipe": null,
+      "kind": "active",
+      "title": "Set oven to 350°F; rack in lower third",
+      "detail": "Turn the oven on now; it was not assumed hot at the start.",
+      "duration_sec": 60,
+      "planned_start_sec": 3540,
+      "after": [
+        "wash_bowl_for_filling"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "off",
+          "leaves": "heating to 350°F"
+        }
+      ]
+    },
+    {
+      "id": "preheat_350",
+      "recipe": null,
+      "kind": "passive",
+      "title": "Preheat oven to 350°F",
+      "detail": "20-minute estimate; confirm actual oven temperature before baking.",
+      "duration_sec": 1200,
+      "planned_start_sec": 3600,
+      "after": [
+        "oven_on"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "heating to 350°F",
+          "leaves": "350°F"
+        }
+      ],
+      "timer_label": "oven preheat",
+      "max_hold_sec": 1800
+    },
+    {
+      "id": "p_roll",
+      "recipe": "pecan",
+      "kind": "active",
+      "title": "Roll, fit and crimp the pecan crust",
+      "detail": "Roll to about 12 inches, fit into the 9-inch tin, crimp and put back in the refrigerator. Do not par-bake this crust.",
+      "duration_sec": 480,
+      "planned_start_sec": 4320,
+      "after": [
+        "p_chill"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "pecan_tin",
+          "needs": "clean",
+          "leaves": "unbaked shell"
+        },
+        {
+          "id": "counter",
+          "needs": "clean",
+          "leaves": "floured"
+        },
+        {
+          "id": "pin",
+          "needs": "clean",
+          "leaves": "floured"
+        }
+      ]
+    },
+    {
+      "id": "p_rest",
+      "recipe": "pecan",
+      "kind": "passive",
+      "title": "Rest the fitted pecan crust in the refrigerator",
+      "detail": "",
+      "duration_sec": 1200,
+      "planned_start_sec": 4800,
+      "after": [
+        "p_roll"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "pecan_tin",
+          "needs": "unbaked shell",
+          "leaves": "chilled shell"
+        }
+      ],
+      "timer_label": "pecan shell rest",
+      "max_hold_sec": 7200
+    },
+    {
+      "id": "confirm_350",
+      "recipe": null,
+      "kind": "active",
+      "title": "Confirm oven is at 350°F",
+      "detail": "If not ready, keep this step running until the oven reaches 350°F.",
+      "duration_sec": 60,
+      "planned_start_sec": 4800,
+      "after": [
+        "preheat_350",
+        "p_roll"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "350°F"
+        }
+      ]
+    },
+    {
+      "id": "p_melt",
+      "recipe": "pecan",
+      "kind": "active",
+      "title": "Melt the filling butter, then turn burner off",
+      "detail": "Melt 2 tbsp butter gently in the small saucepan. Turn the burner off and move the pan off the heat.",
+      "duration_sec": 120,
+      "planned_start_sec": 4860,
+      "after": [
+        "confirm_350"
+      ],
+      "uses": [
+        "butter"
+      ],
+      "tools": [
+        {
+          "id": "pan",
+          "needs": "clean",
+          "leaves": "melted butter"
+        },
+        {
+          "id": "burners"
+        }
+      ]
+    },
+    {
+      "id": "p_butter_cool",
+      "recipe": "pecan",
+      "kind": "passive",
+      "title": "Let melted butter cool slightly",
+      "detail": "",
+      "duration_sec": 300,
+      "planned_start_sec": 4980,
+      "after": [
+        "p_melt"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "pan",
+          "needs": "melted butter",
+          "leaves": "cooled butter"
+        }
+      ],
+      "timer_label": "butter cool",
+      "max_hold_sec": 1800
+    },
+    {
+      "id": "u_roll",
+      "recipe": "pumpkin",
+      "kind": "active",
+      "title": "Roll, fit and crimp the pumpkin crust",
+      "detail": "Roll to about 12 inches, fit the second 9-inch tin, crimp and return to the refrigerator.",
+      "duration_sec": 480,
+      "planned_start_sec": 5160,
+      "after": [
+        "u_chill",
+        "p_melt"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "pumpkin_tin",
+          "needs": "clean",
+          "leaves": "unbaked shell"
+        },
+        {
+          "id": "counter",
+          "needs": "floured"
+        },
+        {
+          "id": "pin",
+          "needs": "floured"
+        }
+      ]
+    },
+    {
+      "id": "u_rest",
+      "recipe": "pumpkin",
+      "kind": "passive",
+      "title": "Rest the fitted pumpkin crust in the refrigerator",
+      "detail": "Keep chilled until the pecan pie is out and the oven is ready for par-baking.",
+      "duration_sec": 1200,
+      "planned_start_sec": 5640,
+      "after": [
+        "u_roll"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "pumpkin_tin",
+          "needs": "unbaked shell",
+          "leaves": "chilled shell"
+        }
+      ],
+      "timer_label": "pumpkin shell rest",
+      "max_hold_sec": 7200
+    },
+    {
+      "id": "p_filling",
+      "recipe": "pecan",
+      "kind": "active",
+      "title": "Whisk maple-pecan filling",
+      "detail": "Whisk 3 eggs until uniform. Whisk in 1 cup sugar, 1/2 cup each corn and maple syrup, cooled melted butter, 1 tsp vanilla and 1/4 tsp salt. Stir in 1 1/2 cups pecans.",
+      "duration_sec": 420,
+      "planned_start_sec": 5640,
+      "after": [
+        "u_roll",
+        "p_butter_cool",
+        "wash_bowl_for_filling"
+      ],
+      "uses": [
+        "eggs",
+        "sugar",
+        "corn_syrup",
+        "maple_syrup",
+        "butter",
+        "vanilla",
+        "salt",
+        "pecans"
+      ],
+      "tools": [
+        {
+          "id": "bowl",
+          "needs": "clean",
+          "leaves": "pecan filling"
+        },
+        {
+          "id": "whisk",
+          "needs": "clean",
+          "leaves": "pecan filling"
+        },
+        {
+          "id": "pan",
+          "needs": "cooled butter",
+          "leaves": "dirty"
+        }
+      ]
+    },
+    {
+      "id": "p_load",
+      "recipe": "pecan",
+      "kind": "active",
+      "title": "Fill unbaked pecan crust and put on lower rack",
+      "detail": "Pour filling into the cold, unbaked shell. Put the pie on the lower-third oven rack at 350°F.",
+      "duration_sec": 120,
+      "planned_start_sec": 6060,
+      "after": [
+        "p_filling",
+        "p_rest",
+        "confirm_350"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "bowl",
+          "needs": "pecan filling",
+          "leaves": "dirty"
+        },
+        {
+          "id": "pecan_tin",
+          "needs": "chilled shell",
+          "leaves": "filled pecan pie"
+        },
+        {
+          "id": "oven",
+          "needs": "350°F"
+        }
+      ]
+    },
+    {
+      "id": "p_bake_1",
+      "recipe": "pecan",
+      "kind": "passive",
+      "title": "Bake pecan pie: first 35 minutes",
+      "detail": "",
+      "duration_sec": 2100,
+      "planned_start_sec": 6180,
+      "after": [
+        "p_load"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "350°F"
+        },
+        {
+          "id": "pecan_tin",
+          "needs": "filled pecan pie",
+          "leaves": "baking pecan pie"
+        }
+      ],
+      "timer_label": "pecan first bake",
+      "max_hold_sec": 0
+    },
+    {
+      "id": "wash_filling_bowl",
+      "recipe": null,
+      "kind": "active",
+      "title": "Wash bowl and whisk for pumpkin filling",
+      "detail": "Wash and dry both before making the pumpkin filling.",
+      "duration_sec": 120,
+      "planned_start_sec": 6180,
+      "after": [
+        "p_load"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "bowl",
+          "needs": "dirty",
+          "leaves": "clean"
+        },
+        {
+          "id": "whisk",
+          "needs": "pecan filling",
+          "leaves": "clean"
+        }
+      ]
+    },
+    {
+      "id": "u_filling",
+      "recipe": "pumpkin",
+      "kind": "active",
+      "title": "Whisk pumpkin custard",
+      "detail": "Whisk 2 eggs with 3/4 cup sugar, 1 tsp cinnamon, 1/2 tsp ginger, 1/4 tsp each cloves and nutmeg, 1/8 tsp cardamom and 1/2 tsp salt. Whisk in 15 oz pumpkin puree, then 12 fl oz evaporated milk until smooth. Optional: 2 tbsp finely chopped crystallized ginger.",
+      "duration_sec": 480,
+      "planned_start_sec": 6300,
+      "after": [
+        "wash_filling_bowl"
+      ],
+      "uses": [
+        "eggs",
+        "sugar",
+        "cinnamon",
+        "ginger",
+        "cloves",
+        "nutmeg",
+        "cardamom",
+        "salt",
+        "pumpkin",
+        "milk"
+      ],
+      "tools": [
+        {
+          "id": "bowl",
+          "needs": "clean",
+          "leaves": "pumpkin filling"
+        },
+        {
+          "id": "whisk",
+          "needs": "clean",
+          "leaves": "pumpkin filling"
+        }
+      ]
+    },
+    {
+      "id": "u_filling_store",
+      "recipe": "pumpkin",
+      "kind": "active",
+      "title": "Cover pumpkin filling and refrigerate",
+      "detail": "Keep the raw egg custard refrigerated until the warm par-baked shell is ready.",
+      "duration_sec": 60,
+      "planned_start_sec": 6780,
+      "after": [
+        "u_filling"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "bowl",
+          "needs": "pumpkin filling",
+          "leaves": "pumpkin filling in fridge"
+        }
+      ]
+    },
+    {
+      "id": "p_tent",
+      "recipe": "pecan",
+      "kind": "active",
+      "title": "Check browning and loosely tent pecan pie",
+      "detail": "Once the top is brown, tent loosely with foil. Leave the pie baking at 350°F.",
+      "duration_sec": 60,
+      "planned_start_sec": 8280,
+      "after": [
+        "p_bake_1"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "350°F"
+        },
+        {
+          "id": "pecan_tin",
+          "needs": "baking pecan pie",
+          "leaves": "tented pecan pie"
+        }
+      ],
+      "interrupt": true
+    },
+    {
+      "id": "p_bake_2",
+      "recipe": "pecan",
+      "kind": "passive",
+      "title": "Bake pecan pie: 20 more minutes, then check",
+      "detail": "This is the earliest second-stage check, not automatic completion. The recipe allows 20–35 additional minutes.",
+      "duration_sec": 1200,
+      "planned_start_sec": 8340,
+      "after": [
+        "p_tent"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "350°F"
+        },
+        {
+          "id": "pecan_tin",
+          "needs": "tented pecan pie",
+          "leaves": "pecan ready to check"
+        }
+      ],
+      "timer_label": "pecan doneness check",
+      "max_hold_sec": 0
+    },
+    {
+      "id": "p_remove",
+      "recipe": "pecan",
+      "kind": "active",
+      "title": "Check pecan doneness; remove only when set",
+      "detail": "Check for puffed/set edges, only a slight center jiggle and 200°F in the middle (supplied recipe target). If not ready, leave this step running and recheck after 5 minutes; add time as needed. Do not press Done until the pie is out of the oven on a cooling rack.",
+      "duration_sec": 120,
+      "planned_start_sec": 9540,
+      "after": [
+        "p_bake_2"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "350°F"
+        },
+        {
+          "id": "pecan_tin",
+          "needs": "pecan ready to check",
+          "leaves": "baked pecan pie"
+        },
+        {
+          "id": "thermometer",
+          "needs": "clean",
+          "leaves": "pecan residue"
+        }
+      ],
+      "interrupt": true
+    },
+    {
+      "id": "p_counter_cool",
+      "recipe": "pecan",
+      "kind": "passive",
+      "title": "Cool pecan pie on a rack for 90 minutes",
+      "detail": "Refrigerate at the end of this reminder; do not leave an egg pie out beyond 2 hours. If room exceeds 90°F/32°C, shorten this timer to 45 minutes and refrigerate within 1 hour.",
+      "duration_sec": 5400,
+      "planned_start_sec": 9660,
+      "after": [
+        "p_remove"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "pecan_tin",
+          "needs": "baked pecan pie",
+          "leaves": "pecan counter cooled"
+        }
+      ],
+      "timer_label": "pecan refrigerate reminder",
+      "max_hold_sec": 900
+    },
+    {
+      "id": "oven_400",
+      "recipe": null,
+      "kind": "active",
+      "title": "Raise oven to 400°F for pumpkin crust",
+      "detail": "Pecan pie is out. Set oven to 400°F; do not load the pumpkin crust until that temperature is reached.",
+      "duration_sec": 60,
+      "planned_start_sec": 9660,
+      "after": [
+        "p_remove"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "350°F",
+          "leaves": "heating to 400°F"
+        }
+      ]
+    },
+    {
+      "id": "preheat_400",
+      "recipe": null,
+      "kind": "passive",
+      "title": "Let oven reach 400°F",
+      "detail": "",
+      "duration_sec": 900,
+      "planned_start_sec": 9720,
+      "after": [
+        "oven_400"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "heating to 400°F",
+          "leaves": "400°F"
+        }
+      ],
+      "timer_label": "400°F preheat",
+      "max_hold_sec": 1800
+    },
+    {
+      "id": "wash_probe",
+      "recipe": "pumpkin",
+      "kind": "active",
+      "title": "Wash and dry thermometer probe",
+      "detail": "Clean the probe after checking the pecan pie, ready for the pumpkin custard.",
+      "duration_sec": 120,
+      "planned_start_sec": 9720,
+      "after": [
+        "oven_400"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "thermometer",
+          "needs": "pecan residue",
+          "leaves": "clean"
+        }
+      ]
+    },
+    {
+      "id": "u_weights",
+      "recipe": "pumpkin",
+      "kind": "active",
+      "title": "Line cold pumpkin crust with foil and weights",
+      "detail": "Confirm actual oven temperature is 400°F. Line the chilled shell with foil and fill with dried beans, rice or pie weights.",
+      "duration_sec": 120,
+      "planned_start_sec": 10620,
+      "after": [
+        "preheat_400",
+        "u_rest",
+        "u_filling_store"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "pumpkin_tin",
+          "needs": "chilled shell",
+          "leaves": "weighted pumpkin shell"
+        },
+        {
+          "id": "weights",
+          "needs": "clean",
+          "leaves": "in pumpkin shell"
+        }
+      ]
+    },
+    {
+      "id": "u_load_crust",
+      "recipe": "pumpkin",
+      "kind": "active",
+      "title": "Put weighted pumpkin crust into 400°F oven",
+      "detail": "",
+      "duration_sec": 120,
+      "planned_start_sec": 10740,
+      "after": [
+        "u_weights"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "400°F"
+        },
+        {
+          "id": "pumpkin_tin",
+          "needs": "weighted pumpkin shell",
+          "leaves": "par-baking pumpkin shell"
+        },
+        {
+          "id": "weights",
+          "needs": "in pumpkin shell"
+        }
+      ]
+    },
+    {
+      "id": "u_parbake",
+      "recipe": "pumpkin",
+      "kind": "passive",
+      "title": "Par-bake pumpkin crust for 15 minutes",
+      "detail": "",
+      "duration_sec": 900,
+      "planned_start_sec": 10860,
+      "after": [
+        "u_load_crust"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "400°F"
+        },
+        {
+          "id": "pumpkin_tin",
+          "needs": "par-baking pumpkin shell",
+          "leaves": "par-baked pumpkin shell"
+        },
+        {
+          "id": "weights",
+          "needs": "in pumpkin shell",
+          "leaves": "hot weights"
+        }
+      ],
+      "timer_label": "pumpkin crust par-bake",
+      "max_hold_sec": 0
+    },
+    {
+      "id": "u_unweight",
+      "recipe": "pumpkin",
+      "kind": "active",
+      "title": "Remove pumpkin crust, foil and weights",
+      "detail": "Set the warm shell on a heatproof rack and carefully lift out the foil and hot weights.",
+      "duration_sec": 60,
+      "planned_start_sec": 11760,
+      "after": [
+        "u_parbake"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "400°F"
+        },
+        {
+          "id": "pumpkin_tin",
+          "needs": "par-baked pumpkin shell"
+        },
+        {
+          "id": "weights",
+          "needs": "hot weights",
+          "leaves": "used weights"
+        }
+      ],
+      "interrupt": true
+    },
+    {
+      "id": "oven_425",
+      "recipe": null,
+      "kind": "active",
+      "title": "Raise oven to 425°F",
+      "detail": "",
+      "duration_sec": 60,
+      "planned_start_sec": 11820,
+      "after": [
+        "u_unweight"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "400°F",
+          "leaves": "heating to 425°F"
+        }
+      ]
+    },
+    {
+      "id": "preheat_425",
+      "recipe": null,
+      "kind": "passive",
+      "title": "Let oven reach 425°F",
+      "detail": "",
+      "duration_sec": 300,
+      "planned_start_sec": 11880,
+      "after": [
+        "oven_425"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "heating to 425°F",
+          "leaves": "425°F"
+        }
+      ],
+      "timer_label": "425°F preheat",
+      "max_hold_sec": 1800
+    },
+    {
+      "id": "u_retrieve",
+      "recipe": "pumpkin",
+      "kind": "active",
+      "title": "Confirm 425°F and retrieve pumpkin filling",
+      "detail": "Confirm the oven is at 425°F. Take the filling from the refrigerator and gently whisk it smooth again.",
+      "duration_sec": 120,
+      "planned_start_sec": 12180,
+      "after": [
+        "preheat_425",
+        "u_filling_store"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "425°F"
+        },
+        {
+          "id": "bowl",
+          "needs": "pumpkin filling in fridge",
+          "leaves": "pumpkin filling"
+        },
+        {
+          "id": "whisk",
+          "needs": "pumpkin filling",
+          "leaves": "dirty"
+        }
+      ]
+    },
+    {
+      "id": "u_load_filled",
+      "recipe": "pumpkin",
+      "kind": "active",
+      "title": "Fill warm pumpkin crust and put into oven",
+      "detail": "Pour the filling into the warm par-baked shell, then put the pie into the 425°F oven.",
+      "duration_sec": 120,
+      "planned_start_sec": 12300,
+      "after": [
+        "u_retrieve",
+        "u_unweight"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "425°F"
+        },
+        {
+          "id": "pumpkin_tin",
+          "needs": "par-baked pumpkin shell",
+          "leaves": "filled pumpkin pie"
+        },
+        {
+          "id": "bowl",
+          "needs": "pumpkin filling",
+          "leaves": "dirty"
+        }
+      ]
+    },
+    {
+      "id": "u_hot",
+      "recipe": "pumpkin",
+      "kind": "passive",
+      "title": "Bake pumpkin pie at 425°F for 15 minutes",
+      "detail": "",
+      "duration_sec": 900,
+      "planned_start_sec": 12420,
+      "after": [
+        "u_load_filled"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "425°F"
+        },
+        {
+          "id": "pumpkin_tin",
+          "needs": "filled pumpkin pie",
+          "leaves": "hot-baked pumpkin pie"
+        }
+      ],
+      "timer_label": "lower oven to 350°F",
+      "max_hold_sec": 0
+    },
+    {
+      "id": "u_lower",
+      "recipe": "pumpkin",
+      "kind": "active",
+      "title": "Lower oven to 350°F; leave pumpkin pie inside",
+      "detail": "Turn the oven down to 350°F now. Shield the crust edge with foil if it is darkening.",
+      "duration_sec": 60,
+      "planned_start_sec": 13320,
+      "after": [
+        "u_hot"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "425°F",
+          "leaves": "cooling to 350°F"
+        },
+        {
+          "id": "pumpkin_tin",
+          "needs": "hot-baked pumpkin pie",
+          "leaves": "finishing pumpkin pie"
+        }
+      ],
+      "interrupt": true
+    },
+    {
+      "id": "u_oven_cool",
+      "recipe": "pumpkin",
+      "kind": "passive",
+      "title": "Allow oven to drop toward 350°F while baking",
+      "detail": "This 5-minute estimate counts toward the recipe’s 40–50-minute lower-temperature stage; the pie stays in the oven.",
+      "duration_sec": 300,
+      "planned_start_sec": 13380,
+      "after": [
+        "u_lower"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "cooling to 350°F",
+          "leaves": "350°F"
+        },
+        {
+          "id": "pumpkin_tin",
+          "needs": "finishing pumpkin pie"
+        }
+      ],
+      "timer_label": "oven temperature transition",
+      "max_hold_sec": 3600
+    },
+    {
+      "id": "u_finish_bake",
+      "recipe": "pumpkin",
+      "kind": "passive",
+      "title": "Continue pumpkin bake: 35 more minutes, then check",
+      "detail": "Together with the 5-minute oven transition this is the first 40 minutes after lowering the temperature. The recipe allows 40–50 minutes, depending on doneness.",
+      "duration_sec": 2100,
+      "planned_start_sec": 13680,
+      "after": [
+        "u_oven_cool"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "350°F"
+        },
+        {
+          "id": "pumpkin_tin",
+          "needs": "finishing pumpkin pie",
+          "leaves": "pumpkin ready to check"
+        }
+      ],
+      "timer_label": "pumpkin doneness check",
+      "max_hold_sec": 0
+    },
+    {
+      "id": "p_refrigerate",
+      "recipe": "pecan",
+      "kind": "active",
+      "title": "Move pecan pie to the refrigerator",
+      "detail": "The pie continues setting in the refrigerator. Keep it refrigerated until serving.",
+      "duration_sec": 60,
+      "planned_start_sec": 15060,
+      "after": [
+        "p_counter_cool"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "pecan_tin",
+          "needs": "pecan counter cooled",
+          "leaves": "refrigerated pecan pie"
+        }
+      ],
+      "interrupt": true
+    },
+    {
+      "id": "p_fridge_cool",
+      "recipe": "pecan",
+      "kind": "passive",
+      "title": "Let pecan pie finish cooling and setting",
+      "detail": "Approximately 3 hours 45 minutes total cooling, including the counter period. If it is not fully cooled/set yet, leave it refrigerated longer.",
+      "duration_sec": 7980,
+      "planned_start_sec": 15120,
+      "after": [
+        "p_refrigerate"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "pecan_tin",
+          "needs": "refrigerated pecan pie",
+          "leaves": "cooled pecan pie"
+        }
+      ],
+      "timer_label": "pecan fully cooled",
+      "max_hold_sec": 7200
+    },
+    {
+      "id": "u_remove",
+      "recipe": "pumpkin",
+      "kind": "active",
+      "title": "Check pumpkin doneness, remove pie and turn oven off",
+      "detail": "Use the clean thermometer probe. Look for a set outer ring and a center 2–3 inches that still jiggles, about 175°F in the middle (supplied recipe target). If not ready, leave this step running and add time/recheck. Press Done only after removing the pie to a rack and turning the oven off.",
+      "duration_sec": 120,
+      "planned_start_sec": 15780,
+      "after": [
+        "u_finish_bake",
+        "wash_probe"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "oven",
+          "needs": "350°F",
+          "leaves": "off"
+        },
+        {
+          "id": "pumpkin_tin",
+          "needs": "pumpkin ready to check",
+          "leaves": "baked pumpkin pie"
+        },
+        {
+          "id": "thermometer",
+          "needs": "clean",
+          "leaves": "pumpkin residue"
+        }
+      ],
+      "interrupt": true
+    },
+    {
+      "id": "u_counter_cool",
+      "recipe": "pumpkin",
+      "kind": "passive",
+      "title": "Cool pumpkin pie on a rack for 90 minutes",
+      "detail": "Away from drafts. Refrigerate before 2 hours out; in a room over 90°F/32°C shorten this timer to 45 minutes and refrigerate within 1 hour.",
+      "duration_sec": 5400,
+      "planned_start_sec": 15900,
+      "after": [
+        "u_remove"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "pumpkin_tin",
+          "needs": "baked pumpkin pie",
+          "leaves": "pumpkin counter cooled"
+        }
+      ],
+      "timer_label": "pumpkin refrigerate reminder",
+      "max_hold_sec": 900
+    },
+    {
+      "id": "u_refrigerate",
+      "recipe": "pumpkin",
+      "kind": "active",
+      "title": "Move pumpkin pie to the refrigerator",
+      "detail": "Continue cooling in the refrigerator; keep refrigerated afterward.",
+      "duration_sec": 60,
+      "planned_start_sec": 21300,
+      "after": [
+        "u_counter_cool"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "pumpkin_tin",
+          "needs": "pumpkin counter cooled",
+          "leaves": "refrigerated pumpkin pie"
+        }
+      ],
+      "interrupt": true
+    },
+    {
+      "id": "u_fridge_cool",
+      "recipe": "pumpkin",
+      "kind": "passive",
+      "title": "Finish cooling pumpkin pie in the refrigerator",
+      "detail": "This gives at least 2 hours total cooling. If still warm or not set, keep it refrigerated longer before cutting.",
+      "duration_sec": 1800,
+      "planned_start_sec": 21360,
+      "after": [
+        "u_refrigerate"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "pumpkin_tin",
+          "needs": "refrigerated pumpkin pie",
+          "leaves": "cooled pumpkin pie"
+        }
+      ],
+      "timer_label": "pumpkin cooling check",
+      "max_hold_sec": 7200
+    },
+    {
+      "id": "p_ready",
+      "recipe": "pecan",
+      "kind": "active",
+      "title": "Check pecan pie is completely cool and set",
+      "detail": "Do not cut until completely cool; the filling finishes setting during cooling. Keep refrigerated until serving.",
+      "duration_sec": 60,
+      "planned_start_sec": 23100,
+      "after": [
+        "p_fridge_cool"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "pecan_tin",
+          "needs": "cooled pecan pie",
+          "leaves": "ready pecan pie"
+        }
+      ]
+    },
+    {
+      "id": "u_ready",
+      "recipe": "pumpkin",
+      "kind": "active",
+      "title": "Check pumpkin pie is cool and ready to slice",
+      "detail": "At least 2 hours total cooling has elapsed. If still warm, allow more refrigerated cooling. Keep refrigerated until serving.",
+      "duration_sec": 60,
+      "planned_start_sec": 23160,
+      "after": [
+        "u_fridge_cool",
+        "p_ready"
+      ],
+      "uses": [],
+      "tools": [
+        {
+          "id": "pumpkin_tin",
+          "needs": "cooled pumpkin pie",
+          "leaves": "ready pumpkin pie"
+        }
+      ]
+    }
+  ]
+}

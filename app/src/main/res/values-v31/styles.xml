@@ -1,0 +1,7 @@
+<resources>
+    <style name="Theme.FourBurners.Launch" parent="Theme.FourBurners">
+        <item name="android:windowSplashScreenBackground">@color/brand_background</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/brand_splash</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+    </style>
+</resources>

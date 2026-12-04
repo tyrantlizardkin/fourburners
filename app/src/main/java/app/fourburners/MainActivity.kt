@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings as AndroidSettings
 import android.view.WindowManager
+import android.view.KeyEvent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
@@ -40,6 +41,8 @@ import app.fourburners.format.Times
 import app.fourburners.ui.*
 import app.fourburners.ui.screens.*
 import app.fourburners.ui.theme.FourBurnersTheme
+import app.fourburners.ui.live.VolumeKey
+import app.fourburners.ui.live.VolumeKeyCapture
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -47,6 +50,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var viewModel: AppViewModel
     private var receiverRegistered = false
     private var permissionRevision by mutableIntStateOf(0)
+    private val volumeKeys = VolumeKeyCapture()
+    private var liveOverlayOpen = false
     private val timeChanges = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             permissionRevision++
@@ -56,6 +61,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        setTheme(R.style.Theme_FourBurners)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
@@ -72,8 +78,10 @@ class MainActivity : ComponentActivity() {
             val savedMeals by viewModel.savedMeals.collectAsStateWithLifecycle()
             var showAdjust by remember { mutableStateOf(false) }
             var confirmEnd by remember { mutableStateOf(false) }
-            var timerSheetStepId by remember { mutableStateOf<String?>(null) }
-            val volumeHintShown = settings.volumeHintShown
+            SideEffect { liveOverlayOpen = showAdjust || confirmEnd }
+            LaunchedEffect(state.screen, settings.volumeButtons) {
+                if (state.screen == Screen.Live) viewModel.onLiveVisible()
+            }
             val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                 permissionRevision++
             }
@@ -160,30 +168,24 @@ class MainActivity : ComponentActivity() {
                             onEnd = { confirmEnd = true }, onDismiss = { showAdjust = false },
                             onSavedMeals = { viewModel.openSavedMeals() })
                     }
-                    // Timer sheet — rendered in MainActivity so it dismisses with the Live screen
-                    timerSheetStepId?.let { stepId ->
+                    state.timerSheet?.let { sheet ->
+                        val stepId = sheet.stepId
                         state.session?.let { session ->
                             val step = session.plan.steps.firstOrNull { it.id == stepId }
                             if (step != null) {
-                                val stepState2 = session.steps.getValue(stepId)
-                                val startMs = requireNotNull(stepState2.startedAtMs)
                                 val endMs = SessionEngine.endMs(session, step)
-                                TimerSheet(
-                                    stepId = stepId, stepTitle = step.title, timerLabel = step.timerLabel,
-                                    startMs = startMs, endMs = endMs, showClockTimes = settings.showClockTimes,
-                                    onExtend = { sid, sec -> viewModel.extend(sid, sec) },
-                                    onDismiss = { timerSheetStepId = null })
+                                key(permissionRevision) { TimerSheet(
+                                    stepTitle = step.title, timerLabel = step.timerLabel,
+                                    endMs = endMs, showClockTimes = settings.showClockTimes, clock = clock,
+                                    recipeName = session.plan.recipes.firstOrNull { it.id == step.recipe }?.name,
+                                    onOpenRecipe = { viewModel.openTimerRecipe() },
+                                    onExtend = { sec -> viewModel.adjustTimer(sec) },
+                                    onDismiss = { viewModel.dismissTimerSheet() }) }
                             }
                         }
                     }
                     LaunchedEffect(state.screen) {
                         if (state.screen != Screen.Live) { showAdjust = false; confirmEnd = false }
-                    }
-                    // Mark volume hint as shown when leaving Live screen, so it only shows once on first open
-                    LaunchedEffect(state.screen, settings.volumeHintShown) {
-                        if (state.screen != Screen.Live && !settings.volumeHintShown) {
-                            app.settings.update { it.copy(volumeHintShown = true) }
-                        }
                     }
                     BackHandler(enabled = state.screen is Screen.Recipe || state.screen is Screen.SavedMeal || state.screen == Screen.SavedMeals ||
                         state.screen in listOf(Screen.Import, Screen.Schedule, Screen.Kitchen, Screen.Debug)) {
@@ -195,7 +197,8 @@ class MainActivity : ComponentActivity() {
                             viewModel.navigate(if (state.session?.steps?.values?.all { it.status == Status.DONE } == true) Screen.Done else Screen.Live)
                         }
                     }
-                    Box(Modifier.fillMaxSize().padding(innerPadding)) {
+                    // Recreate clock labels after a system time/zone change, even when the session is unchanged.
+                    key(permissionRevision) { Box(Modifier.fillMaxSize().padding(innerPadding)) {
                         when (val screen = state.screen) {
                             is Screen.Recipe -> {
                                 val preview = screen.from == Screen.Import
@@ -250,9 +253,9 @@ class MainActivity : ComponentActivity() {
                                 onStartCooking = { viewModel.startCooking() }, onCancel = { viewModel.cancelImport() },
                                 onPasteCorrected = { pastePlan() }, nowMs = clock.value, receivedText = state.receivedText,
                                 showClockTimes = settings.showClockTimes, onToggleClockTimes = toggleClock,
-                                onOpenRecipe = { viewModel.openRecipe(it) })
+                                onOpenRecipe = { viewModel.openRecipe(it) },
+                                onSaveMeal = { viewModel.saveImportedMeal() }, mealError = state.mealError)
                             Screen.Live -> state.session?.let { session ->
-                                val showVolumeHint = !settings.volumeHintShown && state.screen == Screen.Live
                                 LiveScreen(session, clock.value, onDone = { viewModel.done(it) },
                                     onStartEarly = { viewModel.startEarly() }, onExtend = { id, sec -> viewModel.extend(id, sec) },
                                     onAcknowledge = { viewModel.acknowledge(it) }, onUndo = { viewModel.undo() },
@@ -260,8 +263,8 @@ class MainActivity : ComponentActivity() {
                                     showClockTimes = settings.showClockTimes, onToggleClockTimes = toggleClock,
                                     onAdjust = { showAdjust = true }, permissionWarning = warning, onAllow = allow, clock = clock,
                                     onKitchen = { viewModel.navigate(Screen.Kitchen) }, onOpenRecipe = { viewModel.openRecipe(it) },
-                                    showVolumeHint = showVolumeHint,
-                                    onTimerRowTap = { timerSheetStepId = it })
+                                    volumeHintUntilMs = state.volumeHintUntilMs,
+                                    onTimerRowTap = { viewModel.openTimerSheet(it) })
                             }
                             Screen.Schedule -> state.session?.let {
                                 ScheduleScreen(it, clock.value, onBack = { viewModel.navigate(Screen.Live) }, showClockTimes = settings.showClockTimes,
@@ -276,7 +279,7 @@ class MainActivity : ComponentActivity() {
                                 DebugScreen(it, clock.value, onDone = { id -> viewModel.done(id) }, onBack = { viewModel.navigate(Screen.Live) })
                             }
                         }
-                    }
+                    } }
                 }
             }
         }
@@ -325,12 +328,30 @@ class MainActivity : ComponentActivity() {
         }
     }
     override fun onStop() {
+        volumeKeys.clear()
         fourBurners.visible = false
         fourBurners.notifications.update(fourBurners.controller.session.value, System.currentTimeMillis())
         if (receiverRegistered) { unregisterReceiver(timeChanges); receiverRegistered = false }
         super.onStop()
     }
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); setIntent(intent); handleIntent(intent) }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+        handleVolumeKey(event, isDown = true) || super.onKeyDown(keyCode, event)
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean =
+        handleVolumeKey(event, isDown = false) || super.onKeyUp(keyCode, event)
+
+    private fun handleVolumeKey(event: KeyEvent, isDown: Boolean): Boolean {
+        val key = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_DOWN -> VolumeKey.DOWN
+            KeyEvent.KEYCODE_VOLUME_UP -> VolumeKey.UP
+            else -> return false
+        }
+        val enabled = ::viewModel.isInitialized && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            !liveOverlayOpen && viewModel.volumeInputEnabled
+        return volumeKeys.handle(key, isDown, event.repeatCount, enabled) { viewModel.volumePress(it) }
+    }
 
     private fun pastePlan() {
         val clip = getSystemService(ClipboardManager::class.java).primaryClip
