@@ -9,3 +9,4 @@ build/
 captures/
 *.apk
 *.aab
+build_output.txt

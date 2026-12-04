@@ -149,6 +149,9 @@ object SessionEngine {
         }
     }
 
+    /** Compute the actual end time for a step, including any extra seconds added via extend. */
+    fun endMs(session: Session, step: app.fourburners.model.Step): Long = Simulator.endMs(session, step)
+
     /** Include indirect dependents: none may remain started when their timer is reopened. */
     private fun descendants(session: Session, stepId: String): Set<String> {
         val ids = mutableSetOf(stepId)

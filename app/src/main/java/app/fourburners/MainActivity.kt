@@ -72,6 +72,8 @@ class MainActivity : ComponentActivity() {
             val savedMeals by viewModel.savedMeals.collectAsStateWithLifecycle()
             var showAdjust by remember { mutableStateOf(false) }
             var confirmEnd by remember { mutableStateOf(false) }
+            var timerSheetStepId by remember { mutableStateOf<String?>(null) }
+            val volumeHintShown = settings.volumeHintShown
             val requestNotifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
                 permissionRevision++
             }
@@ -153,11 +155,35 @@ class MainActivity : ComponentActivity() {
                     }
                     if (showAdjust) {
                         AdjustSheet(settings.showClockTimes, toggleClock,
+                            settings.volumeButtons, { app.settings.update { it.copy(volumeButtons = !it.volumeButtons) } },
+                            settings.reduceMotion, { app.settings.update { it.copy(reduceMotion = !it.reduceMotion) } },
                             onEnd = { confirmEnd = true }, onDismiss = { showAdjust = false },
                             onSavedMeals = { viewModel.openSavedMeals() })
                     }
+                    // Timer sheet — rendered in MainActivity so it dismisses with the Live screen
+                    timerSheetStepId?.let { stepId ->
+                        state.session?.let { session ->
+                            val step = session.plan.steps.firstOrNull { it.id == stepId }
+                            if (step != null) {
+                                val stepState2 = session.steps.getValue(stepId)
+                                val startMs = requireNotNull(stepState2.startedAtMs)
+                                val endMs = SessionEngine.endMs(session, step)
+                                TimerSheet(
+                                    stepId = stepId, stepTitle = step.title, timerLabel = step.timerLabel,
+                                    startMs = startMs, endMs = endMs, showClockTimes = settings.showClockTimes,
+                                    onExtend = { sid, sec -> viewModel.extend(sid, sec) },
+                                    onDismiss = { timerSheetStepId = null })
+                            }
+                        }
+                    }
                     LaunchedEffect(state.screen) {
                         if (state.screen != Screen.Live) { showAdjust = false; confirmEnd = false }
+                    }
+                    // Mark volume hint as shown when leaving Live screen, so it only shows once on first open
+                    LaunchedEffect(state.screen, settings.volumeHintShown) {
+                        if (state.screen != Screen.Live && !settings.volumeHintShown) {
+                            app.settings.update { it.copy(volumeHintShown = true) }
+                        }
                     }
                     BackHandler(enabled = state.screen is Screen.Recipe || state.screen is Screen.SavedMeal || state.screen == Screen.SavedMeals ||
                         state.screen in listOf(Screen.Import, Screen.Schedule, Screen.Kitchen, Screen.Debug)) {
@@ -226,13 +252,16 @@ class MainActivity : ComponentActivity() {
                                 showClockTimes = settings.showClockTimes, onToggleClockTimes = toggleClock,
                                 onOpenRecipe = { viewModel.openRecipe(it) })
                             Screen.Live -> state.session?.let { session ->
-                                LiveScreen(session, 0L, onDone = { viewModel.done(it) },
+                                val showVolumeHint = !settings.volumeHintShown && state.screen == Screen.Live
+                                LiveScreen(session, clock.value, onDone = { viewModel.done(it) },
                                     onStartEarly = { viewModel.startEarly() }, onExtend = { id, sec -> viewModel.extend(id, sec) },
                                     onAcknowledge = { viewModel.acknowledge(it) }, onUndo = { viewModel.undo() },
                                     onViewSchedule = { viewModel.navigate(Screen.Schedule) },
                                     showClockTimes = settings.showClockTimes, onToggleClockTimes = toggleClock,
                                     onAdjust = { showAdjust = true }, permissionWarning = warning, onAllow = allow, clock = clock,
-                                    onKitchen = { viewModel.navigate(Screen.Kitchen) }, onOpenRecipe = { viewModel.openRecipe(it) })
+                                    onKitchen = { viewModel.navigate(Screen.Kitchen) }, onOpenRecipe = { viewModel.openRecipe(it) },
+                                    showVolumeHint = showVolumeHint,
+                                    onTimerRowTap = { timerSheetStepId = it })
                             }
                             Screen.Schedule -> state.session?.let {
                                 ScheduleScreen(it, clock.value, onBack = { viewModel.navigate(Screen.Live) }, showClockTimes = settings.showClockTimes,
@@ -254,14 +283,24 @@ class MainActivity : ComponentActivity() {
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
-    @Composable private fun AdjustSheet(showClockTimes: Boolean, toggle: () -> Unit, onEnd: () -> Unit, onDismiss: () -> Unit,
-        onSavedMeals: () -> Unit) {
+    @Composable private fun AdjustSheet(showClockTimes: Boolean, toggleClock: () -> Unit,
+        showVolumeButtons: Boolean, toggleVolumeButtons: () -> Unit,
+        reduceMotion: Boolean, toggleReduceMotion: () -> Unit,
+        onEnd: () -> Unit, onDismiss: () -> Unit, onSavedMeals: () -> Unit) {
         ModalBottomSheet(onDismissRequest = onDismiss) {
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 Text("Adjust", style = MaterialTheme.typography.headlineSmall)
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Show clock times", modifier = Modifier.padding(top = 16.dp))
-                    Switch(checked = showClockTimes, onCheckedChange = { toggle() })
+                    Switch(checked = showClockTimes, onCheckedChange = { toggleClock() })
+                }
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Use volume buttons", modifier = Modifier.padding(top = 16.dp))
+                    Switch(checked = showVolumeButtons, onCheckedChange = { toggleVolumeButtons() })
+                }
+                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Reduce motion", modifier = Modifier.padding(top = 16.dp))
+                    Switch(checked = reduceMotion, onCheckedChange = { toggleReduceMotion() })
                 }
                 TextButton(onClick = onEnd, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("End session", color = MaterialTheme.colorScheme.error) }
                 Text("Ends the cook and cancels all timers.")

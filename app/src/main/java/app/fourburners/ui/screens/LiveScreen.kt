@@ -9,6 +9,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,28 +37,68 @@ fun LiveScreen(
     onAdjust: () -> Unit = {}, permissionWarning: String? = null, onAllow: () -> Unit = {},
     clock: State<Long>? = null,
     onKitchen: () -> Unit = {}, onOpenRecipe: (String) -> Unit = {},
+    showVolumeHint: Boolean = false,
+    onTimerRowTap: (String) -> Unit = {},
 ) {
     val currentClock = clock ?: rememberUpdatedState(nowMs)
-    val view by remember(session, currentClock) { derivedStateOf { SessionEngine.view(session, currentClock.value) } }
-    val ringSteps by remember(session, currentClock) { derivedStateOf {
+    val view = remember(session, currentClock) { derivedStateOf { SessionEngine.view(session, currentClock.value) } }
+    val ringSteps = remember(session, currentClock) { derivedStateOf {
         (Alerts.ringing(session, currentClock.value) + Alerts.holdWarnings(session, currentClock.value)).distinctBy { it.stepId }
     } }
-    val ringFollowUps = ringSteps.mapNotNull { it.followUpId }.toSet()
-    Column(Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState())) {
+    val ringFollowUps = ringSteps.value.mapNotNull { it.followUpId }.toSet()
+
+    // Volume hint: show for 6 seconds on first Live open
+    LaunchedEffect(showVolumeHint) {
+        if (showVolumeHint) delay(6000L)
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(Background)
+            .verticalScroll(rememberScrollState())
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyUp) {
+                    when (event.key) {
+                        Key.VolumeDown -> {
+                            onVolumeDown(session, view.value, currentClock, onDone, onAcknowledge, onStartEarly)
+                            true
+                        }
+                        Key.VolumeUp -> {
+                            onVolumeUp(session, view.value, currentClock, onExtend, onStartEarly)
+                            true
+                        }
+                        else -> false
+                    }
+                } else false
+            },
+    ) {
         permissionWarning?.let {
             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(it, Modifier.weight(1f), color = Amber, style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = onAllow, modifier = Modifier.heightIn(min = 56.dp)) { Text("Allow") }
             }
         }
-        RingRows(session, ringSteps, currentClock, onDone, onAcknowledge)
-        view.interruptIds.filterNot { it in ringFollowUps }.forEach { id ->
+        if (showVolumeHint) {
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                shape = RoundedCornerShape(8.dp),
+                color = Surface.copy(alpha = 0.95f),
+            ) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Volume controls", style = MaterialTheme.typography.titleMedium)
+                    Text("Volume down = step done. Volume up = +1 min.", style = MaterialTheme.typography.bodySmall, color = Muted)
+                }
+            }
+        }
+        RingRows(session, ringSteps.value, currentClock, onDone, onAcknowledge)
+        view.value.interruptIds.filterNot { it in ringFollowUps }.forEach { id ->
             val step = session.plan.steps.first { it.id == id }
             InterruptRow(step.title, recipeColor(session, step.recipe), onDone = { onDone(id) })
         }
-        view.nowStepId?.let { id -> NowBlock(session, id, currentClock, showClockTimes, onToggleClockTimes, onDone, onExtend, onOpenRecipe) }
-        FreeState(session, view, currentClock, showClockTimes, onStartEarly)
-        TimersAndThen(session, view, currentClock, showClockTimes)
+        view.value.nowStepId?.let { id -> NowBlock(session, id, currentClock, showClockTimes, onToggleClockTimes, onDone, onExtend, onOpenRecipe) }
+        FreeState(session, view.value, currentClock, showClockTimes, onStartEarly)
+        TimersAndThen(session, view.value, currentClock, showClockTimes, onTimerRowTap)
         UndoBar(session, currentClock, onUndo)
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             // Three equal buttons leave little room: tighter padding keeps "Full schedule" on one line.
@@ -69,10 +116,10 @@ fun LiveScreen(
 }
 
 @Composable private fun AutoTitle(title: String) {
-    var size by remember(title) { mutableIntStateOf(50) }
+    var size by remember { mutableIntStateOf(50) }
     Text(title, color = Background, fontSize = size.sp, fontWeight = FontWeight.Bold,
         style = MaterialTheme.typography.displayLarge, softWrap = true,
-        onTextLayout = { if ((it.lineCount > 3 || it.hasVisualOverflow) && size > 30) size -= 2 })
+        onTextLayout = { if ((it.lineCount > 3 || it.hasVisualOverflow) && size > 30) { size -= 2 } })
 }
 @Composable private fun Remaining(session: Session, id: String, clock: State<Long>) {
     val seconds = CookingTimes.remainingSec(session, id, clock.value)
@@ -160,14 +207,21 @@ internal fun recipeColor(session: Session, recipeId: String?): Color =
     }
 }
 
-@Composable private fun TimersAndThen(session: Session, view: LiveState, clock: State<Long>, showClockTimes: Boolean) {
+@Composable private fun TimersAndThen(session: Session, view: LiveState, clock: State<Long>, showClockTimes: Boolean, onTimerRowTap: (String) -> Unit = {}) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         view.timerIds.forEach { id ->
             val step = session.plan.steps.first { it.id == id }
             val state = session.steps.getValue(id)
             val end = Simulator.endMs(session, step)
             val color = recipeColor(session, step.recipe)
-            Column(Modifier.fillMaxWidth().border(1.5.dp, color, RoundedCornerShape(14.dp)).background(color.copy(alpha = .15f), RoundedCornerShape(14.dp)).padding(12.dp)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .border(1.5.dp, color, RoundedCornerShape(14.dp))
+                    .background(color.copy(alpha = .15f), RoundedCornerShape(14.dp))
+                    .padding(12.dp)
+                    .clickable(onClick = { onTimerRowTap(id) }, onClickLabel = "Open timer controls for ${step.timerLabel ?: step.title}"),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         val recipe = session.plan.recipes.firstOrNull { it.id == step.recipe }
@@ -228,4 +282,99 @@ internal fun recipeColor(session: Session, recipeId: String?): Color =
 @Composable private fun TimerProgress(start: Long, end: Long, clock: State<Long>, color: Color) {
     val progress = if (end <= start) 1f else ((clock.value - start).toFloat() / (end - start)).coerceIn(0f, 1f)
     LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(8.dp), color = color, trackColor = Background)
+}
+
+/** Volume down: Done on current step, or silence first ringing, or Start next early in Free state. */
+private fun onVolumeDown(session: Session, view: LiveState, clock: State<Long>,
+    onDone: (String) -> Unit, onAcknowledge: (String) -> Unit, onStartEarly: () -> Unit) {
+    val nowMs = clock.value
+    // If something is ringing, silence it first
+    val ringSteps = Alerts.ringing(session, nowMs)
+    if (ringSteps.isNotEmpty()) {
+        onAcknowledge(ringSteps.first().stepId)
+        return
+    }
+    // If there's a running step, mark it done
+    view.nowStepId?.let { id ->
+        val step = session.plan.steps.first { it.id == id }
+        if (step.kind == Kind.ACTIVE) {
+            onDone(id)
+            return
+        }
+    }
+    // Free state: nothing to do with volume down
+}
+
+/** Volume up: +1 min on current step, or Start next early in Free state. */
+private fun onVolumeUp(session: Session, view: LiveState, clock: State<Long>,
+    onExtend: (String, Int) -> Unit, onStartEarly: () -> Unit) {
+    val nowMs = clock.value
+    // If there's a running step, add 1 minute
+    view.nowStepId?.let { id ->
+        val step = session.plan.steps.first { it.id == id }
+        if (step.kind == Kind.ACTIVE) {
+            onExtend(id, 60)
+            return
+        }
+    }
+    // Free state: Start next early
+    if (view.nowStepId == null && !view.finished) {
+        onStartEarly()
+    }
+}
+
+/** Timer sheet bottom sheet — −1 min, +1 min, +5 min with new end time display. */
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+fun TimerSheet(
+    stepId: String,
+    stepTitle: String,
+    timerLabel: String?,
+    startMs: Long,
+    endMs: Long,
+    showClockTimes: Boolean,
+    onExtend: (String, Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val nowMs = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var newEndMs by remember { mutableLongStateOf(endMs) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(200L)
+            nowMs.longValue = System.currentTimeMillis()
+        }
+    }
+
+    val remainingSec = ((newEndMs - nowMs.longValue) / 1000L).toInt()
+    val currentEndTimeStr = if (showClockTimes) {
+        Times.clock(newEndMs)
+    } else {
+        val remaining = ((newEndMs - nowMs.longValue) / 1000L).toInt().coerceAtLeast(0)
+        Times.countdown(remaining)
+    }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("${stepTitle.ifBlank { timerLabel ?: "Timer" }}", style = MaterialTheme.typography.headlineSmall)
+            Text("Ends at $currentEndTimeStr", style = MaterialTheme.typography.bodyLarge, color = Muted)
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { newEndMs -= 60_000L; onExtend(stepId, -60) },
+                    modifier = Modifier.weight(1f).height(72.dp),
+                ) { Text("-1 min", fontSize = 20.sp) }
+                Button(
+                    onClick = { newEndMs += 60_000L; onExtend(stepId, 60) },
+                    modifier = Modifier.weight(1f).height(72.dp),
+                ) { Text("+1 min", fontSize = 20.sp) }
+                Button(
+                    onClick = { newEndMs += 300_000L; onExtend(stepId, 300) },
+                    modifier = Modifier.weight(1f).height(72.dp),
+                ) { Text("+5 min", fontSize = 20.sp) }
+            }
+
+            Spacer(Modifier.height(24.dp))
+        }
+    }
 }
