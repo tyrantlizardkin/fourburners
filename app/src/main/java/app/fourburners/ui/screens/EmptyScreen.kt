@@ -1,5 +1,6 @@
 package app.fourburners.ui.screens
 
+import app.fourburners.ui.motion.*
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
@@ -18,6 +19,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -29,11 +35,13 @@ import androidx.compose.ui.unit.dp
 import app.fourburners.ui.theme.Foreground
 import app.fourburners.ui.theme.Muted
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EmptyScreen(
     onPastePlan: () -> Unit,
     onLoadSample: () -> Unit,
     onSavedMeals: () -> Unit = {},
+    onGallery: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     Box(
@@ -49,7 +57,10 @@ fun EmptyScreen(
         ) {
             // Branding
             Image(painterResource(R.drawable.brand_lockup), contentDescription = "Four Burners",
-                modifier = Modifier.width(190.dp).aspectRatio(512f / 616f))
+                modifier = Modifier.width(190.dp).aspectRatio(512f / 616f).then(if (onGallery != null)
+                    Modifier.combinedClickable(onClick = {}, onLongClick = onGallery, onLongClickLabel = "Open motion gallery")
+                        .semantics { customActions = listOf(CustomAccessibilityAction("Open motion gallery") { onGallery(); true }) }
+                    else Modifier))
 
             // Status
             Text(
@@ -91,22 +102,23 @@ fun EmptyScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Button(
+                MotionButton(
                     onClick = onPastePlan,
                     modifier = Modifier.width(200.dp),
                 ) {
                     Text("Paste plan")
                 }
 
-                OutlinedButton(
+                MotionOutlinedButton(
                     onClick = onLoadSample,
                     modifier = Modifier.width(200.dp),
                 ) {
                     Text("Load sample")
                 }
-                OutlinedButton(onClick = onSavedMeals, modifier = Modifier.width(200.dp).heightIn(min = 44.dp)) {
+                MotionOutlinedButton(onClick = onSavedMeals, modifier = Modifier.width(200.dp).heightIn(min = 44.dp)) {
                     Text("Saved meals")
                 }
+                if (onGallery != null) MotionTextButton(onClick = onGallery) { Text("Motion gallery") }
             }
         }
     }

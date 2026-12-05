@@ -22,9 +22,9 @@ Four Burners imports `cookplan` v1 JSON supplied by an AI assistant or another s
 | **Saved meals** — keep uncooked plans or completed combinations, servings, notes and recorded cook timing | Implemented with storage/flow tests; saving an uncooked plan and reopening verified on Pixel 6a |
 | **Kitchen input and clock times** — volume buttons, undo bar, timer sheet, Adjust switches and time labels | Implemented; JVM tests and Pixel 6a smoke checks passed; full reference-cook acceptance pending |
 | **Branding** — supplied logo, adaptive launcher icon, themed-icon layer and splash mark | Implemented; home, splash and color icon checked on Pixel 6a |
-| **Motion, haptics, hold gestures** | Remaining work (Milestone 6) |
+| **Motion, haptics, hold gestures** | Implemented (Milestone 6); JVM tests, emulator interaction checks and Pixel 6a gallery/preview checks recorded |
 
-This is a prototype. Milestones 1 to 5 are implemented. M5 smoke checks passed on a Pixel 6a running Android 16, including volume input, timer adjustments, Undo, clock formats, timezone refresh and representative layouts at font scale 1.3. Full reference-cook acceptance, screen-off ringing, lock-screen actions and reboot recovery remain open. See [verification notes](docs/milestones.md).
+This is a prototype. Milestones 1 to 6 are implemented. M6 adds centralized motion, system/app reduced motion, haptics, repeating controls, hold-to-end, recipe peek and a debug gallery. The clean app build, 230 JVM tests and lint pass; the updated APK was installed on the Pixel 6a with its saved archive preserved. Full reference-cook device acceptance, TalkBack, screen-off ringing, lock-screen actions, reboot recovery and measured recomposition checks remain open. See [verification notes](docs/milestones.md).
 
 ## Tech Stack
 
@@ -81,7 +81,7 @@ Give the sender [these instructions](plans/sender-instructions.txt), then share 
 ## Recipe cards and Kitchen
 
 - Tap a recipe chip on the import preview or the full schedule, or the recipe name at the top of Live, to open that recipe's card. Back returns to where it was opened.
-- **Serves** steps by half a serving, from 0.5 up to four times the plan's servings. It changes ingredient amounts only; step times and the schedule stay as planned, and the card says so while it is scaled.
+- **Serves** steps by half a serving, from 0.5 up to four times the plan's servings. Hold either control to repeat; it stops at the limit with rejection feedback. It changes ingredient amounts only; step times and the schedule stay as planned, and the card says so while it is scaled.
 - **Grams** shows a weight where the plan supplied one or the unit is already a mass unit. Other amounts stay as written; the app never estimates a weight from a volume.
 - During a cook, **Track progress** fades finished steps, marks the running one and shows when pending steps are expected to start. The card is read-only.
 - **Kitchen** appears on Live when the plan declares tools.
@@ -93,7 +93,17 @@ Give the sender [these instructions](plans/sender-instructions.txt), then share 
 - **Use volume buttons** in Adjust turns this off. Other screens and sheets retain normal volume behavior. A first-use hint appears for six seconds.
 - Every Done on Live offers **Undo** for up to 30 seconds, subject to the engine's timer safety checks.
 - Tap a running timer for **−1 min**, **+1 min**, **+5 min**, its accepted end time and a recipe link. Shortening preserves at least 30 seconds remaining. The sheet closes four seconds after opening or its last adjustment, and closes when its timer ends or the route changes.
-- **Show clock times** switches projected labels across Live, Then, Full schedule, Kitchen, Import, recipe cards and Done. Timer countdowns remain `mm:ss`. Adjust also exposes **Reduce motion**, whose animations arrive in Milestone 6.
+- **Show clock times** switches projected labels across Live, Then, Full schedule, Kitchen, Import, recipe cards and Done. Timer countdowns remain `mm:ss`.
+
+## Motion and hold controls
+
+- Hold Live's **+1 min** to repeat. Recognition takes 400 ms, followed by 300 ms repeats, accelerating to 120 ms after five ticks. Release, navigation and backgrounding cancel a hold.
+- Hold **End session** in Adjust for 1.2 seconds. A tap shows **Hold to end**; releasing early cancels. Keyboard and accessibility actions use a confirmation dialog.
+- Hold the recipe name on Live to peek at its card in a half-height sheet; release to close. A normal tap opens the full card.
+- **Reduce motion** in Adjust, or system animator scale zero, replaces moving effects with fades and stops Free-state drift. Countdowns and the ringing border continue. Haptics respect system settings.
+- Debug builds expose **Motion gallery** on Empty and through holding the logo. Its replay examples use isolated in-memory cooks and do not change saved meals.
+
+The repeatable emulator check is `python scripts/m6-smoke.py --serial emulator-5554 --sdk <Android SDK>`. It clears app data only on a disposable emulator and refuses physical-device serials.
 
 ## Saved meals
 

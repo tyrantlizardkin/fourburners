@@ -1,7 +1,7 @@
 package app.fourburners.ui.screens
 
+import app.fourburners.ui.motion.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -40,7 +40,7 @@ internal fun RecipeChips(plan: Plan, shortNames: Boolean, onOpenRecipe: (String)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         plan.recipes.forEach { recipe ->
             Row(Modifier.clip(RoundedCornerShape(12.dp)).background(recipeTint(plan, recipe.id))
-                .clickable(role = Role.Button, onClickLabel = "Open recipe card") { onOpenRecipe(recipe.id) }
+                .motionClickable(role = Role.Button, onClickLabel = "Open recipe card") { onOpenRecipe(recipe.id) }
                 .heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).background(recipeAccent(plan, recipe.id), CircleShape))
                 Text(if (shortNames) recipe.short ?: recipe.name else recipe.name,

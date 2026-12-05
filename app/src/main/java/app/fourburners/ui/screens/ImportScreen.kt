@@ -1,5 +1,8 @@
 package app.fourburners.ui.screens
 
+import app.fourburners.ui.motion.*
+import app.fourburners.ui.durationLabel
+import app.fourburners.ui.totalLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -30,36 +33,36 @@ fun ImportScreen(plan: Plan?, errors: List<PlanError>, onStartCooking: () -> Uni
             Text("New cook plan", color = Muted, style = MaterialTheme.typography.labelLarge)
             Text(plan.title ?: "Untitled plan", style = MaterialTheme.typography.headlineSmall)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Stat("Total", Times.total(total))
-                Stat("Hands-on", Times.total(plan.steps.filter { it.kind == Kind.ACTIVE }.sumOf { it.durationSec }))
+                Stat("Total", totalLabel(total))
+                Stat("Hands-on", totalLabel(plan.steps.filter { it.kind == Kind.ACTIVE }.sumOf { it.durationSec }))
                 Stat("Steps", plan.steps.size.toString())
             }
             Text("Start now, ready at ${clockTime(nowMs + total * 1000L)}", color = Aqua)
-            Text("${plan.recipes.size} recipes", color = Muted, style = MaterialTheme.typography.labelLarge)
+            Text(androidx.compose.ui.res.pluralStringResource(app.fourburners.R.plurals.recipe_count, plan.recipes.size, plan.recipes.size), color = Muted, style = MaterialTheme.typography.labelLarge)
             RecipeChips(plan, shortNames = false, onOpenRecipe = onOpenRecipe)
             Surface(shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(8.dp)) {
-                    plan.steps.sortedBy { it.plannedStartSec }.forEach { step ->
+                    plan.steps.sortedBy { it.plannedStartSec }.forEachIndexed { index, step ->
                         Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (showClockTimes) clockTime(nowMs + step.plannedStartSec * 1000L) else Times.offset(step.plannedStartSec), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.width(if (showClockTimes) 78.dp else 44.dp))
-                            val index = plan.recipes.indexOfFirst { it.id == step.recipe }
-                            Box(Modifier.size(8.dp).background(if (index >= 0) RecipeColors[index % RecipeColors.size] else Muted, RoundedCornerShape(8.dp)))
+                            ClockLabel(showClockTimes, index) { Text(if (showClockTimes) clockTime(nowMs + step.plannedStartSec * 1000L) else Times.offset(step.plannedStartSec), style = MaterialTheme.typography.bodySmall, color = Muted, modifier = Modifier.width(if (showClockTimes) 78.dp else 44.dp)) }
+                            val colorIndex = plan.recipes.indexOfFirst { it.id == step.recipe }
+                            Box(Modifier.size(8.dp).background(if (colorIndex >= 0) RecipeColors[colorIndex % RecipeColors.size] else Muted, RoundedCornerShape(8.dp)))
                             Text(step.title, Modifier.weight(1f).padding(horizontal = 8.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                            Text(if (step.kind == Kind.PASSIVE) "timer ${Times.duration(step.durationSec)}" else Times.duration(step.durationSec), style = MaterialTheme.typography.bodySmall, color = Muted)
+                            Text(if (step.kind == Kind.PASSIVE) "timer ${durationLabel(step.durationSec)}" else durationLabel(step.durationSec), style = MaterialTheme.typography.bodySmall, color = Muted)
                         }
                     }
                 }
             }
             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Show clock times", Modifier.weight(1f))
-                Switch(checked = showClockTimes, onCheckedChange = { onToggleClockTimes() })
+                MotionSwitch(checked = showClockTimes, onCheckedChange = { onToggleClockTimes() })
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("Cancel") }
-                Button(onClick = onStartCooking, modifier = Modifier.weight(2f).heightIn(min = 56.dp)) { Text("Start cooking") }
+                MotionOutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) { Text("Cancel") }
+                MotionButton(onClick = onStartCooking, modifier = Modifier.weight(2f).heightIn(min = 56.dp)) { Text("Start cooking") }
             }
             mealError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            OutlinedButton(onClick = onSaveMeal, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Save meal") }
+            MotionOutlinedButton(onClick = onSaveMeal, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Save meal") }
         } else {
             Text("Plan not loaded", color = Rose, style = MaterialTheme.typography.labelLarge)
             Text(errors.firstOrNull()?.message ?: "No cook plan was found.", style = MaterialTheme.typography.headlineSmall, color = Rose)
@@ -72,8 +75,8 @@ fun ImportScreen(plan: Plan?, errors: List<PlanError>, onStartCooking: () -> Uni
             Text("What was received", style = MaterialTheme.typography.titleMedium)
             Text(receivedText.take(300), fontFamily = MonoFont, style = MaterialTheme.typography.bodySmall)
             Text("${receivedText.length} characters", color = Muted)
-            Button(onClick = onPasteCorrected, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Paste a corrected plan") }
-            OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Close") }
+            MotionButton(onClick = onPasteCorrected, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Paste a corrected plan") }
+            MotionOutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text("Close") }
         }
     }
 }

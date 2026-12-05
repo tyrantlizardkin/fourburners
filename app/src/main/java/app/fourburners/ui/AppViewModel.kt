@@ -23,6 +23,8 @@ import app.fourburners.parse.PlanError
 import app.fourburners.parse.PlanParser
 import app.fourburners.recipe.Amounts
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -73,6 +75,8 @@ class AppViewModel(
     private val _state = MutableStateFlow(UiState(nowMs = clock()))
     val state: StateFlow<UiState> = _state.asStateFlow()
     val savedMeals: StateFlow<List<SavedMeal>> = archive?.meals ?: MutableStateFlow(emptyList())
+    private val _hapticEvents = MutableSharedFlow<HapticEvent>(extraBufferCapacity = 64)
+    val hapticEvents = _hapticEvents.asSharedFlow()
 
     val volumeInputEnabled: Boolean get() = _state.value.let {
         it.screen == Screen.Live && it.session != null && it.timerSheet == null &&
@@ -295,11 +299,26 @@ class AppViewModel(
         _state.update { it.copy(plan = null, errors = emptyList(), confirmReplacement = false, previewScales = emptyMap(), importReturn = null) }
     }
 
-    fun done(stepId: String) = act { session, now -> SessionEngine.done(session, stepId, now) }
+    fun done(stepId: String) = userAction(HapticEvent.CONFIRM,
+        accepted = { before, after -> before.steps[stepId]?.status == Status.RUNNING &&
+            after.steps[stepId]?.status == Status.DONE }) { session, now -> SessionEngine.done(session, stepId, now) }
     fun startEarly() = act(SessionEngine::startEarly)
-    fun extend(stepId: String, sec: Int) = act { session, now -> SessionEngine.extend(session, stepId, sec, now) }
+    fun extend(stepId: String, sec: Int) = userAction(HapticEvent.TICK,
+        accepted = { before, after -> before.steps[stepId]?.extraSec != after.steps[stepId]?.extraSec }) {
+            session, now -> SessionEngine.extend(session, stepId, sec, now)
+        }
     fun acknowledge(stepId: String) = act { session, now -> SessionEngine.acknowledge(session, stepId, now) }
-    fun undo() = act(SessionEngine::undo)
+    fun undo() = userAction(HapticEvent.CONFIRM,
+        accepted = { before, after -> before.undo != null && after.undo == null && before.steps != after.steps },
+        action = SessionEngine::undo)
+
+    private fun userAction(event: HapticEvent, accepted: (Session, Session) -> Boolean,
+        action: (Session, Long) -> Session) {
+        val before = controller.session.value ?: return
+        act(action)
+        val after = controller.session.value ?: return
+        if (accepted(before, after)) _hapticEvents.tryEmit(event)
+    }
 
     private fun act(action: (Session, Long) -> Session) {
         if (controller.session.value == null) return
@@ -366,13 +385,15 @@ class AppViewModel(
         }
     }
 
-    fun stepServings(recipeId: String, delta: Int) =
-        changeServings(recipeId) { current, base -> Amounts.stepServings(current, base, delta) }
+    fun stepServings(recipeId: String, delta: Int) {
+        val changed = changeServings(recipeId) { current, base -> Amounts.stepServings(current, base, delta) } ?: return
+        _hapticEvents.tryEmit(if (changed) HapticEvent.TICK else HapticEvent.REJECT)
+    }
 
     fun resetServings(recipeId: String) = changeServings(recipeId) { _, base -> base ?: 1.0 }
 
     /** A value back at the base is removed, so an unscaled card stores nothing. */
-    private fun changeServings(recipeId: String, change: (Double, Double?) -> Double) {
+    private fun changeServings(recipeId: String, change: (Double, Double?) -> Double): Boolean? {
         val preview = (_state.value.screen as? Screen.Recipe)?.from == Screen.Import
         val saved = (_state.value.screen as? Screen.Recipe)?.from as? Screen.SavedMeal
         val plan = when {
@@ -380,15 +401,23 @@ class AppViewModel(
             saved != null -> savedMeals.value.firstOrNull { it.id == saved.id }?.session?.plan
             else -> _state.value.session?.plan
         }
-        val base = (plan?.recipes?.firstOrNull { it.id == recipeId } ?: return).servings
+        val base = (plan?.recipes?.firstOrNull { it.id == recipeId } ?: return null).servings
         val unscaled = base ?: 1.0
+        val oldScales = when {
+            saved != null -> _state.value.referenceScales
+            preview -> _state.value.previewScales
+            else -> settings?.data?.value?.scales ?: return null
+        }
+        val current = oldScales[recipeId] ?: unscaled
+        val next = change(current, base)
+        if (next == current) return false
         val edit = { scales: Map<String, Double> ->
-            val next = change(scales[recipeId] ?: unscaled, base)
             if (next == unscaled) scales - recipeId else scales + (recipeId to next)
         }
         if (saved != null) _state.update { it.copy(referenceScales = edit(it.referenceScales)) }
         else if (preview) _state.update { it.copy(previewScales = edit(it.previewScales)) }
         else settings?.update { it.copy(scales = edit(it.scales)) }
+        return true
     }
 
     fun keepStaleSession() { _state.update { it.copy(showStalePrompt = false) } }

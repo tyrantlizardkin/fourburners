@@ -1,3 +1,19 @@
 <resources>
     <string name="app_name">Four Burners</string>
+    <plurals name="duration_minutes">
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d min</item>
+    </plurals>
+    <plurals name="duration_seconds">
+        <item quantity="one">%d s</item>
+        <item quantity="other">%d s</item>
+    </plurals>
+    <plurals name="recipe_count">
+        <item quantity="one">%d recipe</item>
+        <item quantity="other">%d recipes</item>
+    </plurals>
+    <plurals name="servings_count">
+        <item quantity="one">%s serving</item>
+        <item quantity="other">%s servings</item>
+    </plurals>
 </resources>

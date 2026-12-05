@@ -1,10 +1,16 @@
 package app.fourburners.ui.screens
 
+import app.fourburners.ui.motion.*
+import app.fourburners.ui.durationLabel
+import app.fourburners.ui.totalLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,6 +37,7 @@ import app.fourburners.ui.theme.Background
 import app.fourburners.ui.theme.Foreground
 import app.fourburners.ui.theme.Muted
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DoneScreen(
     session: app.fourburners.model.Session,
@@ -60,18 +67,19 @@ fun DoneScreen(
         Spacer(Modifier.height(24.dp))
 
         // Stat tiles
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-            StatTile("Took", Times.total(elapsedSec))
-            StatTile("Planned", Times.total(totalPlannedSec))
+        FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Arriving(0) { StatTile("Took", totalLabel(elapsedSec)) }
+            Arriving(1) { StatTile("Planned", totalLabel(totalPlannedSec)) }
             val diffColor = if (diffSec > 0) Amber else Foreground
-            StatTile("Diff", if (diffSec > 0) "+${Times.duration(diffSec)}" else if (diffSec < 0) "−${Times.duration(-diffSec)}" else "0 min", color = diffColor)
+            Arriving(2) { StatTile("Diff", if (diffSec > 0) "+${durationLabel(diffSec)}" else if (diffSec < 0) "−${durationLabel(-diffSec)}" else durationLabel(0), color = diffColor) }
         }
 
         Spacer(Modifier.height(24.dp))
 
         // One line info
         val startTime = clockTime(session.startedAtMs)
-        Text("${if (showClockTimes) "Started $startTime · " else ""}${Times.total(summary.activeSec)} hands-on · ${Times.total(summary.freeSec)} free", style = MaterialTheme.typography.bodyMedium.copy(color = Muted))
+        ClockLabel(showClockTimes) { Text("${if (showClockTimes) "Started $startTime · " else ""}${totalLabel(summary.activeSec)} hands-on · ${totalLabel(summary.freeSec)} free", style = MaterialTheme.typography.bodyMedium.copy(color = Muted)) }
 
         Spacer(Modifier.height(32.dp))
 
@@ -79,12 +87,12 @@ fun DoneScreen(
         Spacer(Modifier.height(16.dp))
 
         // Close button
-        Button(onClick = onClose, modifier = Modifier.width(200.dp).height(56.dp)) {
+        MotionButton(onClick = onClose, modifier = Modifier.width(200.dp).height(56.dp)) {
             Text("Close")
         }
         Text("Choose whether to save this meal when you close.", color = Muted,
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
-        TextButton(onClick = onSavedMeals, modifier = Modifier.height(56.dp)) { Text("Saved meals") }
+        MotionTextButton(onClick = onSavedMeals, modifier = Modifier.height(56.dp)) { Text("Saved meals") }
     }
 }
 

@@ -1,5 +1,38 @@
 # Verification notes
 
+## 2026-12-04 ? Milestone 6: motion, haptics and hold controls
+
+Implemented the approved remaining tasks 28?30 and 32?33; existing branding is retained. Central motion tokens cover presses, step/timer transitions, shared elements, rolling values, progress, amounts, clock labels, screen transitions and completion tiles. App/system reduced motion cancels transforms and uses fades; ringing retains its pulse. Added a debug-only production-component gallery, system-respecting action haptics, repeating controls, bounded servings rejection, 1.2-second hold-to-end with an accessible confirmation route, and same-window recipe peek. Holds cancel when their route or lifecycle stops being active. Live paints the status inset with the current recipe color. Duration/count plurals and the approved shape set are used in the finish pass.
+
+Device testing found a real crash when an outgoing cook snapshot had pending step timestamps but its newer clock selected a running step. `LiveRenderState` now advances one coherent session before deriving visible IDs/rings; atomic gallery frames use the same invariant. Regression tests cover the expired timer/follow-up case. Review also corrected scroll retention, completed-step semantics, interrupted-fade alpha, navigation cancellation and the exact End-release deadline.
+
+Verification:
+
+- **Clean app build, full JVM suite and lint passed:** `gradlew.bat :app:clean assembleDebug test lintDebug --offline --console=plain '-Pkotlin.incremental=false' '-Pkotlin.compiler.execution.strategy=in-process'`, `build/m6-final-verify.txt`. **230 tests, zero failures/errors; lint zero errors, 25 warnings.** App build outputs were cleaned; the working checkout contains the uncommitted implementation.
+- Release Kotlin compilation passed in the integration checks; final repeat recorded in `build/m6-release-final.txt`.
+- Independent motion specification, motion quality and gesture reviews approved after fixes. `git diff --check` is part of the handoff check.
+- **Pixel 6a:** installed the updated debug APK; opened the gallery, scrolled through its final Done-tiles example, opened/cancelled the reference preview, and returned home. `build/m6-phone-motion-final.txt`, `build/m6-phone/motion-results.json` and captured screens/XML. The saved archive was byte-for-byte unchanged, and no cooking session was started. The phone disconnected before the additional physical gesture pass, so that pass is not claimed.
+- **Emulator:** initial integration smoke passed repeating +1 min and release cancellation, volume Done, Undo, safe End tap, early-release cancellation and completed hold. Live/Kitchen/Adjust at font scale 1.3 and system reduced motion were captured and visually inspected (`build/m6-device-gestures.txt`, `build/m6-device/`). Final targeted repeat after the first-use banner expired added multiple minutes and stopped on release. A later expanded smoke run was not completed: stale UI dumps and the transient first-use layout made its fixed-coordinate hold unreliable. The script now requires fresh dumps and lets the banner expire. No expanded-run success is inferred.
+
+Section 14 acceptance audit:
+
+| Criterion | Evidence and limits |
+|---|---|
+| 1. Build and tests | Clean app build and all available JVM tests passed; source checkout remains uncommitted. Release compile separately checked. |
+| 2. Shared reference preview | Emulator ACTION_SEND and Pixel sample preview show 3 recipes, 53 min, 18 steps. |
+| 3. Reference completion | Existing reference simulation/ViewModel tests reach Done on schedule; a full physical reference cook was not run. |
+| 4. No INTERNET | All three generated merged manifests scanned; permission absent. |
+| 5. Pure engine/parser/model | `PurityTest` passed. |
+| 6. Invalid tool schedules | Existing parser/validator regressions passed, including named tool/state/capacity failures. |
+| 7. Screen-off ringing | Alarm logic tests pass; physical screen-off/audible/lock-screen acceptance remains unverified in this milestone. |
+| 8. Volume-only cook | Full reference ViewModel regression passes; emulator Done/Undo smoke passes. Full physical cook remains pending. |
+| 9. Recipe/scaling/grams | Recipe/amount tests pass; repeat/rejection implementation reviewed. Broad final physical recipe interaction and all large-font layouts remain pending. |
+| 10. Kitchen | Queries/wording tests pass; emulator large-font screen inspected. |
+| 11. Hold-to-end | Timing and exact-release regressions pass; emulator tap/early release/long hold passed on the integration build. Physical hold not completed before disconnection. |
+| 12. Reduced motion | OR-policy, token-source checks and reset behavior reviewed; emulator system-zero smoke captured. Full physical preference-toggle walkthrough remains pending. |
+
+Remaining manual work: TalkBack/custom-action walkthrough, predictive Back gesture completion/cancellation on a gesture-navigation device, all-screen font-scale audit, measured frame/recomposition inspection, full reference cook, screen-off/lock-screen alarms and reboot recovery. No subjective haptic-feel or audible-alarm claim is made. Saved meals were preserved; local phone backups are ignored artifacts in `build/m6-phone-before/`. Changes are left uncommitted.
+
 ## 2026-12-03 — Save uncooked imports; pie plan conversion and transfer
 
 User requested converting their Maple Pecan Pie and Pumpkin Pie recipes and placing the plan in the existing Saved meals collection. Added **Save meal** to a valid Import preview. Uncooked entries use a backward-compatible `isPlan` flag and strictly pending step states with no cook timestamps; completed saved meals keep existing validation and history. Uncooked list/detail screens show **Not cooked yet**, planned time and **Cook this meal**. Saving leaves any active cook and settings intact; failures retain the preview. Replay and confirmed deletion use the existing guarded flows.

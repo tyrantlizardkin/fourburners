@@ -1,5 +1,8 @@
 package app.fourburners.ui.screens
 
+import app.fourburners.ui.motion.*
+import app.fourburners.ui.durationLabel
+import app.fourburners.ui.totalLabel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,19 +30,22 @@ private fun cookedDate(meal: SavedMeal): String = DateFormat.getDateInstance(Dat
 fun SavedMealsScreen(meals: List<SavedMeal>, error: String?, onBack: () -> Unit, onOpen: (String) -> Unit) {
     LazyColumn(Modifier.fillMaxSize().background(Background), contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 44.dp)) { Text("‹ Back") } }
+        item { MotionTextButton(onClick = onBack, modifier = Modifier.heightIn(min = 44.dp)) { Text("‹ Back") } }
         item { Text("Saved meals", style = MaterialTheme.typography.headlineLarge) }
         if (error != null) item { Text(error, color = MaterialTheme.colorScheme.error) }
         else if (meals.isEmpty()) item {
             Text("No saved meals yet. Choose Save meal from a plan preview or after a cook finishes.", color = Muted)
         }
         items(meals, key = { it.id }) { meal ->
-            OutlinedCard(onClick = { onOpen(meal.id) }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedCard(modifier = Modifier.fillMaxWidth().motionClickable(
+                role = androidx.compose.ui.semantics.Role.Button,
+                accent = app.fourburners.ui.theme.Aqua,
+                onClick = { onOpen(meal.id) }), shape = MaterialTheme.shapes.medium) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(meal.name, style = MaterialTheme.typography.titleLarge)
                     Text(meal.session.plan.recipes.joinToString(" · ") { it.name }, color = Muted)
-                    Text(if (meal.isPlan) "Not cooked yet · planned ${Times.total(CookingTimes.plannedSec(meal.session.plan))}"
-                        else "${cookedDate(meal)} · ${Times.total(CookingTimes.summary(meal.session).elapsedSec)}", color = Muted)
+                    Text(if (meal.isPlan) "Not cooked yet · planned ${totalLabel(CookingTimes.plannedSec(meal.session.plan))}"
+                        else "${cookedDate(meal)} · ${totalLabel(CookingTimes.summary(meal.session).elapsedSec)}", color = Muted)
                 }
             }
         }
@@ -53,20 +59,20 @@ fun SavedMealScreen(meal: SavedMeal, error: String?, onBack: () -> Unit, onOpenR
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false },
         title = { Text("Delete saved meal?") },
         text = { Text("Remove ${meal.name} from saved meals?") },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Keep") } })
+        confirmButton = { MotionTextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
+        dismissButton = { MotionTextButton(onClick = { confirmDelete = false }) { Text("Keep") } })
     Column(Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 44.dp)) { Text("‹ Saved meals") }
+        MotionTextButton(onClick = onBack, modifier = Modifier.heightIn(min = 44.dp)) { Text("‹ Saved meals") }
         Text(meal.name, style = MaterialTheme.typography.headlineLarge)
         if (meal.isPlan) {
             Text("Not cooked yet", color = Muted)
-            Text("Planned ${Times.total(CookingTimes.plannedSec(meal.session.plan))}", style = MaterialTheme.typography.titleMedium)
+            Text("Planned ${totalLabel(CookingTimes.plannedSec(meal.session.plan))}", style = MaterialTheme.typography.titleMedium)
         } else {
             val summary = CookingTimes.summary(meal.session)
             Text("Cooked ${cookedDate(meal)}", color = Muted)
-            Text("Took ${Times.total(summary.elapsedSec)} · planned ${Times.total(summary.plannedSec)}", style = MaterialTheme.typography.titleMedium)
-            Text("${Times.total(summary.activeSec)} hands on · ${Times.total(summary.freeSec)} free", color = Muted)
+            Text("Took ${totalLabel(summary.elapsedSec)} · planned ${totalLabel(summary.plannedSec)}", style = MaterialTheme.typography.titleMedium)
+            Text("${totalLabel(summary.activeSec)} hands on · ${totalLabel(summary.freeSec)} free", color = Muted)
         }
         if (meal.note.isNotBlank()) {
             Text("Your note", style = MaterialTheme.typography.titleSmall)
@@ -78,13 +84,13 @@ fun SavedMealScreen(meal: SavedMeal, error: String?, onBack: () -> Unit, onOpenR
             val chosen = meal.scales[recipe.id] ?: recipe.servings
             Text("${recipe.short ?: recipe.name} · " +
                 if (recipe.servings == null) "×${Amounts.decimal(chosen ?: 1.0)}"
-                else "${Amounts.format(requireNotNull(chosen))} servings", color = Muted)
+                else androidx.compose.ui.res.pluralStringResource(app.fourburners.R.plurals.servings_count, if (chosen == 1.0) 1 else 2, Amounts.format(requireNotNull(chosen))), color = Muted)
         }
         Text(if (meal.isPlan) "Cook this meal uses the saved schedule and servings."
             else "Cook again uses the original schedule and saved servings. Your recorded cook stays here.", color = Muted)
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        Button(onClick = onCookAgain, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(if (meal.isPlan) "Cook this meal" else "Cook again") }
-        TextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+        MotionButton(onClick = onCookAgain, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(if (meal.isPlan) "Cook this meal" else "Cook again") }
+        MotionTextButton(onClick = { confirmDelete = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
             Text("Delete saved meal", color = MaterialTheme.colorScheme.error)
         }
     }

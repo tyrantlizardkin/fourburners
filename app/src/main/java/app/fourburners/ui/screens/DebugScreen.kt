@@ -1,5 +1,6 @@
 package app.fourburners.ui.screens
 
+import app.fourburners.ui.motion.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -15,11 +16,11 @@ import app.fourburners.ui.theme.MonoFont
 fun DebugScreen(session: Session, nowMs: Long, onDone: (String) -> Unit, onBack: () -> Unit) {
     val view = SessionEngine.view(session, nowMs)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 56.dp)) { Text("‹ Live") }
+        MotionTextButton(onClick = onBack, modifier = Modifier.heightIn(min = 56.dp)) { Text("‹ Live") }
         Text("Engine debug", style = MaterialTheme.typography.headlineSmall)
         Text("Elapsed ${SessionEngine.elapsedSec(session, nowMs)} s\nSlip ${session.slipSec} s\n$view", fontFamily = MonoFont)
         (listOfNotNull(view.nowStepId) + view.interruptIds).distinct().forEach { id ->
-            Button(onClick = { onDone(id) }, modifier = Modifier.heightIn(min = 56.dp)) { Text("Done: $id") }
+            MotionButton(onClick = { onDone(id) }, modifier = Modifier.heightIn(min = 56.dp)) { Text("Done: $id") }
         }
         SessionEngine.project(session, nowMs).forEach { ps ->
             Text("${ps.stepId}: ${session.steps.getValue(ps.stepId).status}\n${ps.startMs} → ${ps.endMs}", fontFamily = MonoFont)

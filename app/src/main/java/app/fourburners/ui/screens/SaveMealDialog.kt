@@ -1,5 +1,6 @@
 package app.fourburners.ui.screens
 
+import app.fourburners.ui.motion.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -28,7 +29,7 @@ fun SaveMealDialog(sessionStart: Long, defaultName: String, error: String?,
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { TextButton(onClick = { onSave(name, note) }, modifier = Modifier.heightIn(min = 44.dp)) { Text("Save meal") } },
-        dismissButton = { TextButton(onClick = onDiscard, modifier = Modifier.heightIn(min = 44.dp)) { Text("Discard") } },
+        confirmButton = { MotionTextButton(onClick = { onSave(name, note) }, modifier = Modifier.heightIn(min = 44.dp)) { Text("Save meal") } },
+        dismissButton = { MotionTextButton(onClick = onDiscard, modifier = Modifier.heightIn(min = 44.dp)) { Text("Discard") } },
     )
 }

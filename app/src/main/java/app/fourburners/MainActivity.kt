@@ -1,5 +1,20 @@
 ﻿package app.fourburners
 
+import app.fourburners.ui.motion.*
+import app.fourburners.ui.gestures.HoldEndButton
+import app.fourburners.ui.gestures.LocalGestureEnabled
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.core.view.WindowCompat
+import app.fourburners.model.Kind
+import app.fourburners.ui.theme.Background
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.LifecycleEventObserver
+import app.fourburners.ui.theme.LocalReduceMotion
+import app.fourburners.ui.theme.Motion
 import android.Manifest
 import android.app.NotificationManager
 import android.content.BroadcastReceiver
@@ -19,6 +34,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
@@ -41,6 +57,8 @@ import app.fourburners.format.Times
 import app.fourburners.ui.*
 import app.fourburners.ui.screens.*
 import app.fourburners.ui.theme.FourBurnersTheme
+import app.fourburners.ui.theme.MotionProvider
+import kotlinx.coroutines.CancellationException
 import app.fourburners.ui.live.VolumeKey
 import app.fourburners.ui.live.VolumeKeyCapture
 import kotlinx.coroutines.delay
@@ -78,7 +96,37 @@ class MainActivity : ComponentActivity() {
             val savedMeals by viewModel.savedMeals.collectAsStateWithLifecycle()
             var showAdjust by remember { mutableStateOf(false) }
             var confirmEnd by remember { mutableStateOf(false) }
-            SideEffect { liveOverlayOpen = showAdjust || confirmEnd }
+            var gesturesEnabled by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
+            var peekRecipeId by remember { mutableStateOf<String?>(null) }
+            var lastPeekRecipeId by remember { mutableStateOf<String?>(null) }
+            SideEffect { if (peekRecipeId != null) lastPeekRecipeId = peekRecipeId }
+            BackHandler(enabled = peekRecipeId != null) { peekRecipeId = null }
+            var rejectionRevision by remember { mutableIntStateOf(0) }
+            val haptic = rememberHaptics()
+            LaunchedEffect(viewModel, haptic) {
+                lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                    viewModel.hapticEvents.collect { event ->
+                        haptic(event)
+                        if (event == HapticEvent.REJECT) rejectionRevision++
+                    }
+                }
+            }
+            DisposableEffect(lifecycle) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) gesturesEnabled = true
+                    if (event == Lifecycle.Event.ON_PAUSE) { gesturesEnabled = false; peekRecipeId = null }
+                }
+                lifecycle.addObserver(observer)
+                onDispose { lifecycle.removeObserver(observer) }
+            }
+            val endSession = {
+                confirmEnd = false; showAdjust = false; peekRecipeId = null
+                viewModel.onSessionFinished()
+                RingingService.reconcile(this@MainActivity)
+            }
+            var showGallery by remember { mutableStateOf(false) }
+            var backProgress by remember { mutableFloatStateOf(0f) }
+            SideEffect { liveOverlayOpen = showAdjust || confirmEnd || peekRecipeId != null }
             LaunchedEffect(state.screen, settings.volumeButtons) {
                 if (state.screen == Screen.Live) viewModel.onLiveVisible()
             }
@@ -126,7 +174,20 @@ class MainActivity : ComponentActivity() {
                 else Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
                 startActivity(intent)
             }
-            FourBurnersTheme {
+            MotionProvider(settings.reduceMotion) { FourBurnersTheme {
+                CompositionLocalProvider(LocalGestureEnabled provides gesturesEnabled) {
+                val liveStep = state.session?.let { session ->
+                    session.plan.steps.firstOrNull { it.kind == Kind.ACTIVE && !it.interrupt && session.steps[it.id]?.status == Status.RUNNING }
+                        ?: session.plan.steps.firstOrNull { it.kind == Kind.ACTIVE && session.steps[it.id]?.status == Status.RUNNING }
+                }
+                val statusColor = if (state.screen == Screen.Live && liveStep != null)
+                    recipeColor(requireNotNull(state.session), liveStep.recipe) else Background
+                val statusFill by animateColorAsState(statusColor,
+                    if (LocalReduceMotion.current) Motion.reduced() else Motion.fadeIn(), label = "Live status bar")
+                val statusHeight = WindowInsets.statusBars.getTop(LocalDensity.current).toFloat()
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = statusColor != Background
+                }
                 Scaffold { innerPadding ->
                     if (state.showSaveMealPrompt) state.session?.let { completed ->
                         SaveMealDialog(completed.startedAtMs, mealName(completed.plan), state.mealError,
@@ -142,30 +203,30 @@ class MainActivity : ComponentActivity() {
                                 val planned = cook?.let { Times.offset(((CookingTimes.plannedSec(it.plan) + 30) / 60) * 60) } ?: "0:00"
                                 Text("A cook is in progress ($elapsed of $planned). Replace it?")
                             },
-                            confirmButton = { TextButton(onClick = { viewModel.replaceCooking() }) { Text("Replace") } },
-                            dismissButton = { TextButton(onClick = { viewModel.cancelImport() }) { Text("Keep") } })
+                            confirmButton = { MotionTextButton(onClick = { viewModel.replaceCooking() }) { Text("Replace") } },
+                            dismissButton = { MotionTextButton(onClick = { viewModel.cancelImport() }) { Text("Keep") } })
                     }
                     if (state.showStalePrompt) {
                         AlertDialog(onDismissRequest = { viewModel.keepStaleSession() },
                             title = { Text("Resume this cook?") },
                             text = { Text("This cook is more than 12 hours old or starts in the future.") },
-                            confirmButton = { TextButton(onClick = { viewModel.keepStaleSession() }) { Text("Keep") } },
-                            dismissButton = { TextButton(onClick = { viewModel.onSessionFinished() }) { Text("Discard") } })
+                            confirmButton = { MotionTextButton(onClick = { viewModel.keepStaleSession() }) { Text("Keep") } },
+                            dismissButton = { MotionTextButton(onClick = { viewModel.onSessionFinished() }) { Text("Discard") } })
                     }
                     if (confirmEnd) {
                         AlertDialog(onDismissRequest = { confirmEnd = false }, title = { Text("End session?") },
                             text = { Text("Ends the cook and cancels all timers.") },
-                            confirmButton = { TextButton(onClick = {
-                                confirmEnd = false; showAdjust = false; viewModel.onSessionFinished()
-                                RingingService.reconcile(this@MainActivity)
+                            confirmButton = { MotionTextButton(onClick = {
+                                haptic(HapticEvent.END)
+                                endSession()
                             }) { Text("End session") } },
-                            dismissButton = { TextButton(onClick = { confirmEnd = false }) { Text("Keep cooking") } })
+                            dismissButton = { MotionTextButton(onClick = { confirmEnd = false }) { Text("Keep cooking") } })
                     }
                     if (showAdjust) {
                         AdjustSheet(settings.showClockTimes, toggleClock,
                             settings.volumeButtons, { app.settings.update { it.copy(volumeButtons = !it.volumeButtons) } },
                             settings.reduceMotion, { app.settings.update { it.copy(reduceMotion = !it.reduceMotion) } },
-                            onEnd = { confirmEnd = true }, onDismiss = { showAdjust = false },
+                            onEnd = endSession, onAccessibleEnd = { confirmEnd = true }, onDismiss = { showAdjust = false },
                             onSavedMeals = { viewModel.openSavedMeals() })
                     }
                     state.timerSheet?.let { sheet ->
@@ -185,10 +246,18 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     LaunchedEffect(state.screen) {
+                        peekRecipeId = null
                         if (state.screen != Screen.Live) { showAdjust = false; confirmEnd = false }
                     }
-                    BackHandler(enabled = state.screen is Screen.Recipe || state.screen is Screen.SavedMeal || state.screen == Screen.SavedMeals ||
-                        state.screen in listOf(Screen.Import, Screen.Schedule, Screen.Kitchen, Screen.Debug)) {
+                    PredictiveBackHandler(enabled = state.screen is Screen.Recipe || state.screen is Screen.SavedMeal || state.screen == Screen.SavedMeals ||
+                        state.screen in listOf(Screen.Import, Screen.Schedule, Screen.Kitchen, Screen.Debug)) { events ->
+                        try {
+                            events.collect { backProgress = it.progress }
+                        } catch (_: CancellationException) {
+                            backProgress = 0f
+                            return@PredictiveBackHandler
+                        }
+                        backProgress = 0f
                         if (state.screen is Screen.Recipe) viewModel.closeRecipe()
                         else if (state.screen is Screen.SavedMeal) viewModel.openSavedMeals()
                         else if (state.screen == Screen.SavedMeals) viewModel.returnToCook()
@@ -198,8 +267,10 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     // Recreate clock labels after a system time/zone change, even when the session is unchanged.
-                    key(permissionRevision) { Box(Modifier.fillMaxSize().padding(innerPadding)) {
-                        when (val screen = state.screen) {
+                    CompositionLocalProvider(LocalRejectionRevision provides rejectionRevision) {
+                    key(permissionRevision) { Box(Modifier.fillMaxSize().drawBehind { drawRect(statusFill, size = Size(size.width, statusHeight)) }.padding(innerPadding)) {
+                        DebugGalleryHost(showGallery, onClose = { showGallery = false }) {
+                        MotionNavigation(state.screen, backProgress) { screen -> when (screen) {
                             is Screen.Recipe -> {
                                 val preview = screen.from == Screen.Import
                                 val savedRoute = screen.from as? Screen.SavedMeal
@@ -242,9 +313,10 @@ class MainActivity : ComponentActivity() {
                             }
                             Screen.Empty -> Column(Modifier.fillMaxSize()) {
                                 Box(Modifier.weight(1f)) { EmptyScreen(onPastePlan = { pastePlan() }, onLoadSample = { viewModel.loadSample(this@MainActivity) },
-                                    onSavedMeals = { viewModel.openSavedMeals() }) }
+                                    onSavedMeals = { viewModel.openSavedMeals() },
+                                    onGallery = if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) ({ showGallery = true }) else null) }
                                 if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) {
-                                    TextButton(onClick = {
+                                    MotionTextButton(onClick = {
                                         viewModel.loadSample(this@MainActivity); viewModel.startCooking(); viewModel.showDebug()
                                     }, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Debug sample") }
                                 }
@@ -256,7 +328,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenRecipe = { viewModel.openRecipe(it) },
                                 onSaveMeal = { viewModel.saveImportedMeal() }, mealError = state.mealError)
                             Screen.Live -> state.session?.let { session ->
-                                LiveScreen(session, clock.value, onDone = { viewModel.done(it) },
+                                LiveScreen(session, 0L, onDone = { viewModel.done(it) },
                                     onStartEarly = { viewModel.startEarly() }, onExtend = { id, sec -> viewModel.extend(id, sec) },
                                     onAcknowledge = { viewModel.acknowledge(it) }, onUndo = { viewModel.undo() },
                                     onViewSchedule = { viewModel.navigate(Screen.Schedule) },
@@ -264,11 +336,12 @@ class MainActivity : ComponentActivity() {
                                     onAdjust = { showAdjust = true }, permissionWarning = warning, onAllow = allow, clock = clock,
                                     onKitchen = { viewModel.navigate(Screen.Kitchen) }, onOpenRecipe = { viewModel.openRecipe(it) },
                                     volumeHintUntilMs = state.volumeHintUntilMs,
-                                    onTimerRowTap = { viewModel.openTimerSheet(it) })
+                                    onTimerRowTap = { viewModel.openTimerSheet(it) },
+                                    onPeekRecipe = { peekRecipeId = it })
                             }
                             Screen.Schedule -> state.session?.let {
-                                ScheduleScreen(it, clock.value, onBack = { viewModel.navigate(Screen.Live) }, showClockTimes = settings.showClockTimes,
-                                    onOpenRecipe = { id -> viewModel.openRecipe(id) })
+                                ScheduleScreen(it, 0L, onBack = { viewModel.navigate(Screen.Live) }, showClockTimes = settings.showClockTimes,
+                                    onOpenRecipe = { id -> viewModel.openRecipe(id) }, clock = clock)
                             }
                             Screen.Done -> state.session?.let { completed -> key(permissionRevision) {
                                 DoneScreen(completed, onClose = { viewModel.requestCloseCompleted() },
@@ -280,8 +353,26 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     } }
+                        val reduced = LocalReduceMotion.current
+                        val peekDistance = with(LocalDensity.current) { 32.dp.roundToPx() }
+                        AnimatedVisibility(visible = peekRecipeId != null && state.screen == Screen.Live,
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(.5f),
+                            enter = Motion.enter(reduced, peekDistance), exit = Motion.exit(reduced, peekDistance)) {
+                            val recipeId = lastPeekRecipeId
+                            val cook = state.session
+                            if (recipeId != null && cook != null) Surface(shape = MaterialTheme.shapes.extraLarge) {
+                                RecipeScreen(cook.plan, recipeId, cook, clock, settings.scales[recipeId],
+                                    settings.gramsMode, settings.trackProgress, settings.showClockTimes,
+                                    backLabel = "Open recipe card", onBack = { peekRecipeId = null; viewModel.openRecipe(recipeId) },
+                                    onStepServings = { viewModel.stepServings(recipeId, it) },
+                                    onResetServings = { viewModel.resetServings(recipeId) },
+                                    onGramsMode = { grams -> app.settings.update { it.copy(gramsMode = grams) } },
+                                    onTrackProgress = { track -> app.settings.update { it.copy(trackProgress = track) } })
+                            }
+                        }
+                    } } }
                 }
-            }
+            } } }
         }
     }
 
@@ -289,25 +380,25 @@ class MainActivity : ComponentActivity() {
     @Composable private fun AdjustSheet(showClockTimes: Boolean, toggleClock: () -> Unit,
         showVolumeButtons: Boolean, toggleVolumeButtons: () -> Unit,
         reduceMotion: Boolean, toggleReduceMotion: () -> Unit,
-        onEnd: () -> Unit, onDismiss: () -> Unit, onSavedMeals: () -> Unit) {
-        ModalBottomSheet(onDismissRequest = onDismiss) {
+        onEnd: () -> Unit, onAccessibleEnd: () -> Unit, onDismiss: () -> Unit, onSavedMeals: () -> Unit) {
+        MotionBottomSheet(onDismissRequest = onDismiss) {
             Column(Modifier.fillMaxWidth().padding(20.dp)) {
                 Text("Adjust", style = MaterialTheme.typography.headlineSmall)
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Show clock times", modifier = Modifier.padding(top = 16.dp))
-                    Switch(checked = showClockTimes, onCheckedChange = { toggleClock() })
+                    MotionSwitch(checked = showClockTimes, onCheckedChange = { toggleClock() })
                 }
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Use volume buttons", modifier = Modifier.padding(top = 16.dp))
-                    Switch(checked = showVolumeButtons, onCheckedChange = { toggleVolumeButtons() })
+                    MotionSwitch(checked = showVolumeButtons, onCheckedChange = { toggleVolumeButtons() })
                 }
                 Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Reduce motion", modifier = Modifier.padding(top = 16.dp))
-                    Switch(checked = reduceMotion, onCheckedChange = { toggleReduceMotion() })
+                    MotionSwitch(checked = reduceMotion, onCheckedChange = { toggleReduceMotion() })
                 }
-                TextButton(onClick = onEnd, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("End session", color = MaterialTheme.colorScheme.error) }
+                HoldEndButton(onEnd = onEnd, onAccessibleEnd = onAccessibleEnd)
                 Text("Ends the cook and cancels all timers.")
-                TextButton(onClick = onSavedMeals, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Saved meals") }
+                MotionTextButton(onClick = onSavedMeals, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Saved meals") }
                 Spacer(Modifier.height(24.dp))
             }
         }

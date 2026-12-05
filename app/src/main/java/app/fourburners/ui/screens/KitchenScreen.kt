@@ -1,5 +1,6 @@
 package app.fourburners.ui.screens
 
+import app.fourburners.ui.motion.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -40,9 +41,9 @@ fun KitchenScreen(session: Session, clock: State<Long>, showClockTimes: Boolean,
     }
     Column(Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 56.dp)) { Text("‹ Live") }
+        MotionTextButton(onClick = onBack, modifier = Modifier.heightIn(min = 56.dp)) { Text("‹ Live") }
         Text("Kitchen", style = MaterialTheme.typography.headlineSmall)
-        tools.forEach { tool ->
+        tools.forEachIndexed { index, tool ->
             val user = session.plan.steps.firstOrNull { it.id == tool.occupiedBy.firstOrNull() }
             val shape = RoundedCornerShape(14.dp)
             val row = if (user == null) Modifier.background(Surface, shape)
@@ -55,12 +56,12 @@ fun KitchenScreen(session: Session, clock: State<Long>, showClockTimes: Boolean,
                     if (tool.state.isNotEmpty()) Text(tool.state, Modifier.background(Background, RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
                 }
-                Text(KitchenText.line(session, tool, time), color = Muted, style = MaterialTheme.typography.bodyMedium)
+                ClockLabel(showClockTimes, index) { Text(KitchenText.line(session, tool, time), color = Muted, style = MaterialTheme.typography.bodyMedium) }
             }
         }
         if (changes.isNotEmpty()) {
             Text("Coming up", Modifier.padding(top = 8.dp), color = Muted, style = MaterialTheme.typography.labelMedium)
-            changes.forEach { Text(KitchenText.change(it, time), style = MaterialTheme.typography.bodyMedium) }
+            changes.forEachIndexed { index, change -> ClockLabel(showClockTimes, tools.size + index) { Text(KitchenText.change(change, time), style = MaterialTheme.typography.bodyMedium) } }
         }
     }
 }
